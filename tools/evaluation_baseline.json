@@ -1,0 +1,293 @@
+{
+ "bootstrap_reps": 1000,
+ "connection": "not evaluable (see module docstring)",
+ "git_head": "2751f05",
+ "holdouts": [
+  {
+   "auc_blend_sound_scene": {
+    "auc": 0.49816366645975585,
+    "ci95": [
+     0.4037127560521415,
+     0.5835292520173805
+    ],
+    "n_neg": 358,
+    "n_pos": 54
+   },
+   "auc_scene": {
+    "auc": 0.4081917683274427,
+    "ci95": [
+     0.31797400524455594,
+     0.49571029529130084
+    ],
+    "n_neg": 358,
+    "n_pos": 49
+   },
+   "auc_sound": {
+    "auc": 0.5626422511897372,
+    "ci95": [
+     0.4714366076970825,
+     0.6553376525967308
+    ],
+    "n_neg": 358,
+    "n_pos": 54
+   },
+   "hit_at_25": {
+    "blend": {
+     "expected_by_chance": 3.28,
+     "hits": 5,
+     "k": 25
+    },
+    "scene_only": {
+     "expected_by_chance": 3.01,
+     "hits": 1,
+     "k": 25
+    },
+    "sound_only": {
+     "expected_by_chance": 3.28,
+     "hits": 6,
+     "k": 25
+    }
+   },
+   "holdout": "newest_lists_only",
+   "holdout_songs": 54,
+   "pool_recall": {
+    "caveat": "upper bound: the pool was dug with the holdout songs as seeds",
+    "holdout_songs_by_new_artists": 13,
+    "in_pool": 4
+   },
+   "pool_songs": 358,
+   "reference_songs": 590,
+   "scene_missing": {
+    "neg_scene_inferred": 113,
+    "neg_scene_none": 0,
+    "pos_scene_none": 5
+   },
+   "small_sample": false,
+   "top25_from_pool": {
+    "distinct_artists": 18,
+    "median_release_year": 2021.0,
+    "share_before_2020": 0.44
+   },
+   "worlds": 4
+  },
+  {
+   "auc_blend_sound_scene": {
+    "auc": 0.46415270018621974,
+    "ci95": [
+     0.35324720670391063,
+     0.578736033519553
+    ],
+    "n_neg": 358,
+    "n_pos": 33
+   },
+   "auc_scene": {
+    "auc": 0.34911695801045234,
+    "ci95": [
+     0.24787574337718507,
+     0.45120742476121817
+    ],
+    "n_neg": 358,
+    "n_pos": 31
+   },
+   "auc_sound": {
+    "auc": 0.5978500084645336,
+    "ci95": [
+     0.486860927712883,
+     0.7072731504994075
+    ],
+    "n_neg": 358,
+    "n_pos": 33
+   },
+   "hit_at_25": {
+    "blend": {
+     "expected_by_chance": 2.11,
+     "hits": 4,
+     "k": 25
+    },
+    "scene_only": {
+     "expected_by_chance": 1.99,
+     "hits": 1,
+     "k": 25
+    },
+    "sound_only": {
+     "expected_by_chance": 2.11,
+     "hits": 4,
+     "k": 25
+    }
+   },
+   "holdout": "this_month_top_only",
+   "holdout_songs": 33,
+   "pool_recall": {
+    "caveat": "upper bound: the pool was dug with the holdout songs as seeds",
+    "holdout_songs_by_new_artists": 11,
+    "in_pool": 2
+   },
+   "pool_songs": 358,
+   "reference_songs": 614,
+   "scene_missing": {
+    "neg_scene_inferred": 113,
+    "neg_scene_none": 0,
+    "pos_scene_none": 2
+   },
+   "small_sample": false,
+   "top25_from_pool": {
+    "distinct_artists": 18,
+    "median_release_year": 2021.0,
+    "share_before_2020": 0.44
+   },
+   "worlds": 4
+  },
+  {
+   "auc_blend_sound_scene": {
+    "auc": 0.5275139664804469,
+    "ci95": [
+     0.37895775139664806,
+     0.6712430167597766
+    ],
+    "n_neg": 358,
+    "n_pos": 20
+   },
+   "auc_scene": {
+    "auc": 0.526536312849162,
+    "ci95": [
+     0.37296664475846203,
+     0.6674909628655931
+    ],
+    "n_neg": 358,
+    "n_pos": 17
+   },
+   "auc_sound": {
+    "auc": 0.4802374301675978,
+    "ci95": [
+     0.3255062849162011,
+     0.6230499301675977
+    ],
+    "n_neg": 358,
+    "n_pos": 20
+   },
+   "hit_at_25": {
+    "blend": {
+     "expected_by_chance": 1.32,
+     "hits": 2,
+     "k": 25
+    },
+    "scene_only": {
+     "expected_by_chance": 1.13,
+     "hits": 0,
+     "k": 25
+    },
+    "sound_only": {
+     "expected_by_chance": 1.32,
+     "hits": 2,
+     "k": 25
+    }
+   },
+   "holdout": "recently_played_only",
+   "holdout_songs": 20,
+   "pool_recall": {
+    "caveat": "upper bound: the pool was dug with the holdout songs as seeds",
+    "holdout_songs_by_new_artists": 2,
+    "in_pool": 2
+   },
+   "pool_songs": 358,
+   "reference_songs": 627,
+   "scene_missing": {
+    "neg_scene_inferred": 113,
+    "neg_scene_none": 0,
+    "pos_scene_none": 3
+   },
+   "small_sample": false,
+   "top25_from_pool": {
+    "distinct_artists": 20,
+    "median_release_year": 2022.0,
+    "share_before_2020": 0.36
+   },
+   "worlds": 4
+  },
+  {
+   "auc_blend_sound_scene": {
+    "auc": 0.5378464234855953,
+    "ci95": [
+     0.4665961496330376,
+     0.6036857131120604
+    ],
+    "n_neg": 358,
+    "n_pos": 102
+   },
+   "auc_scene": {
+    "auc": 0.48679663652594596,
+    "ci95": [
+     0.4176089241490526,
+     0.5524279358405806
+    ],
+    "n_neg": 358,
+    "n_pos": 97
+   },
+   "auc_sound": {
+    "auc": 0.5540037243947858,
+    "ci95": [
+     0.48518081115127615,
+     0.6237454129696571
+    ],
+    "n_neg": 358,
+    "n_pos": 102
+   },
+   "hit_at_25": {
+    "blend": {
+     "expected_by_chance": 5.54,
+     "hits": 12,
+     "k": 25
+    },
+    "scene_only": {
+     "expected_by_chance": 5.33,
+     "hits": 4,
+     "k": 25
+    },
+    "sound_only": {
+     "expected_by_chance": 5.54,
+     "hits": 10,
+     "k": 25
+    }
+   },
+   "holdout": "not_long_term",
+   "holdout_songs": 102,
+   "pool_recall": {
+    "caveat": "upper bound: the pool was dug with the holdout songs as seeds",
+    "holdout_songs_by_new_artists": 18,
+    "in_pool": 8
+   },
+   "pool_songs": 358,
+   "reference_songs": 526,
+   "scene_missing": {
+    "neg_scene_inferred": 113,
+    "neg_scene_none": 0,
+    "pos_scene_none": 5
+   },
+   "small_sample": false,
+   "top25_from_pool": {
+    "distinct_artists": 14,
+    "median_release_year": 2022.0,
+    "share_before_2020": 0.2
+   },
+   "worlds": 4
+  }
+ ],
+ "k": 25,
+ "kmeans_restarts": 20,
+ "n_candidates": 1268,
+ "n_library_songs": 649,
+ "n_library_usable": 640,
+ "n_pool_measured": 358,
+ "random_control": {
+  "auc_scene_mean": 0.6014514399724686,
+  "auc_scene_sd": 0.05165179883212435,
+  "auc_sound_mean": 0.44044688319129666,
+  "auc_sound_sd": 0.04988592202347666,
+  "holdout_size_each": 54,
+  "repeats": 8
+ },
+ "weights_blend": {
+  "scene": 0.25,
+  "sound": 0.5
+ }
+}
