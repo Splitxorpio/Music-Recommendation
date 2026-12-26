@@ -22,15 +22,20 @@ working, the wall-clock time from first entry to completion (the difference is w
 requests it made, by service.
 """
 import json
+import logging
+import random
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
 from pathlib import Path
 
+import psycopg.errors
+
 from .. import calibration, catalog, db, jobs, provider_cache, userdata
 from ..sources import SourceError
 from . import genres, library, measure
 
+log = logging.getLogger(__name__)
 STAGES = ["import", "measure_library", "genres", "profile", "gather", "measure_candidates", "finalize"]
 WAIT_S = 8
 MIN_TRACKS = 20                                  # fewer measurable songs than this can't form sub-tastes
@@ -298,6 +303,57 @@ def _pool_path(workdir):
     return workdir / "candidates.json"
 
 
+GATHER_BATCH = 50                # candidates registered per transaction (locks are held only that long)
+DEADLOCK_RETRIES = 5
+
+
+def _lock_order(c):
+    """Sort key matching the advisory lock catalog.resolve_track takes for this candidate, so concurrent runs
+    that share songs request their locks in the same order."""
+    return f"isrc:{c['isrc'].strip().upper()}" if c.get("isrc") else f"deezer:{c['deezer_id']}"
+
+
+def register_candidates(cands, batch_size=GATHER_BATCH):
+    """Give every gathered candidate its canonical catalogue track (sets c["track_id"]) and store its cover.
+
+    resolve_track holds a transaction-scoped advisory lock per song and per artist. This used to run for all
+    ~1,300 candidates in ONE transaction that also made Deezer requests, so two overlapping runs took the same
+    locks in different orders and deadlocked (reproduced in about a second). Now: Deezer answers are read before
+    any transaction opens; candidates go in a fixed lock order; each transaction covers at most `batch_size`
+    candidates, so locks are held for milliseconds. Artist locks are taken inside a song's lock, so an order
+    clash is still possible in principle; PostgreSQL then aborts one transaction and that batch is simply run
+    again (resolving a song twice is safe)."""
+    import deezer
+    covers = {}
+    for c in cands.values():                         # outside any transaction: this is network/cache time
+        d = deezer.get(f"track/{c['deezer_id']}") or {}     # normally already in the shared store (gather asked)
+        alb = d.get("album") or {}
+        covers[c["deezer_id"]] = alb.get("cover_xl") or alb.get("cover_big")
+    ordered = sorted(cands.values(), key=_lock_order)
+    for i in range(0, len(ordered), batch_size):
+        batch = ordered[i:i + batch_size]
+        for attempt in range(1, DEADLOCK_RETRIES + 1):
+            try:
+                _register_batch(batch, covers)
+                break
+            except psycopg.errors.DeadlockDetected:
+                if attempt == DEADLOCK_RETRIES:
+                    raise
+                log.warning("gather: deadlock registering candidates %d-%d, retry %d", i, i + len(batch), attempt)
+                time.sleep(random.uniform(0.02, 0.1) * attempt)
+
+
+def _register_batch(batch, covers):
+    with db.system() as cur:
+        for c in batch:
+            artists = [{"name": c["artist"], "ids": {"deezer": c.get("artist_dz")}}] + \
+                      [n for n in c.get("artists", []) if catalog.key(n) != catalog.key(c["artist"])]
+            c["track_id"] = catalog.resolve_track(cur, c["title"], artists, ids={"deezer": c["deezer_id"]}, isrc=c["isrc"],
+                                                  duration_ms=(c.get("duration") or 0) * 1000 or None, source="deezer_candidates")
+            if covers.get(c["deezer_id"]):
+                cur.execute("UPDATE tracks SET cover_url = coalesce(cover_url, %s) WHERE id = %s", (covers[c["deezer_id"]], c["track_id"]))
+
+
 def stage_gather(job, user_id, payload, state, workdir, P):
     import candidates
     enriched, features, isrc_map, _ = build_enriched(user_id)
@@ -311,17 +367,7 @@ def stage_gather(job, user_id, payload, state, workdir, P):
     cands = candidates.gather(enriched, features, isrc_map, profile, mbids=mbids,
                               rel_cache=CacheDict("mb_relations", 30 * 86400),
                               recco_cache=CacheDict("recco_suggestions", 86400))
-    import deezer
-    with db.system() as cur:
-        for c in cands.values():
-            artists = [{"name": c["artist"], "ids": {"deezer": c.get("artist_dz")}}] + \
-                      [n for n in c.get("artists", []) if catalog.key(n) != catalog.key(c["artist"])]
-            c["track_id"] = catalog.resolve_track(cur, c["title"], artists, ids={"deezer": c["deezer_id"]}, isrc=c["isrc"],
-                                                  duration_ms=(c.get("duration") or 0) * 1000 or None, source="deezer_candidates")
-            d = deezer.get(f"track/{c['deezer_id']}") or {}           # already in the shared store (gather asked)
-            cover = (d.get("album") or {}).get("cover_xl") or (d.get("album") or {}).get("cover_big")
-            if cover:
-                cur.execute("UPDATE tracks SET cover_url = coalesce(cover_url, %s) WHERE id = %s", (cover, c["track_id"]))
+    register_candidates(cands)
     _pool_path(workdir).write_text(json.dumps(cands))
     state["gathered"] = len(cands)
 
