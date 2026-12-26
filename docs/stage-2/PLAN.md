@@ -105,7 +105,7 @@ baseline ───┼─ T4 (#8a, vite bump) ───────────�
 ## 6. Deferred up front
 | Item | Why |
 |---|---|
-| #6 play counts and heard set | Premise only holds for the frozen backend; no data to measure on; needs owner decision (N-1) |
+| #6 play counts and heard set | Premise only holds for the frozen backend. **Owner decision 26 Dec 2026: stay on the Spotify API for now; no streaming-history import.** Revisit only if the owner requests their Spotify export. |
 | #7b Last.fm / ListenBrainz | No Last.fm key; ListenBrainz needs an ADR-001 terms read; not measurable without P2 #15 |
 | #12 feedback | ⚑ new feature; not approved |
 | P2 #13–#18 | Judged against #5–#7 results (see final report) |
@@ -124,6 +124,6 @@ Statuses: Not Started → In Progress → Implemented → Tested → Reviewed �
 | #10 | T5 | Reliability | stage2-reliability | In Progress | | — | | | |
 | #11 | T6 | Reliability | stage2-reliability | In Progress | | T5 | | | |
 | #9 | T7 | QA | stage2-ci | Not Started | | integration | | | |
-| #6 | — | — | — | Deferred (N-1) | | owner | | | |
+| #6 | — | — | — | Deferred by owner (N-1) | | owner | | | |
 | #7b | — | — | — | Deferred | | | | | |
 | #12 | — | — | — | Deferred (⚑) | | owner | | | |
