@@ -3,7 +3,7 @@
 import { useReveal } from "../../hooks/useReveal";
 import { useArtColour } from "../../hooks/useArtColour";
 import { vars } from "../../lib/css";
-import { because, img, pad } from "../../lib/util";
+import { img, pad, splitReason } from "../../lib/util";
 import type { DigResult } from "../../hooks/useRecommendations";
 import type { Pick } from "../../types/api";
 import { Empty, partsLine } from "../common/Bits";
@@ -44,17 +44,19 @@ function Card({ pick: r, n }: { pick: Pick; n: number }) {
   const art = r.cover_m || r.cover;
   const colour = useArtColour(art);
   const tip = useTip();
+  const { link, sound } = splitReason(r.reason);
   return (
     <li>
       <a className="pick" href={r.spotify_url || "#"} target="_blank" rel="noopener" style={colour ? vars({ "--c": colour }) : undefined}
-        {...tip(<><b>{r.title}</b>{r.artist}<br />{because(r)}<br />{partsLine(r.parts)}</>)}>
+        {...tip(<><b>{r.title}</b>{r.artist}<br />{link && <>{link}<br /></>}{sound && <>{sound}<br /></>}{partsLine(r.parts)}</>)}>
         <span className="art">
           <img loading="lazy" src={img(art)} alt={`Cover of ${r.album || r.title} by ${r.artist}`} />
           <span className="n mono">{pad(n)}</span><span className="score mono">{Math.round(r.score)}</span>
         </span>
         <b className="t">{r.title}</b>
         <span className="a">{r.artist}</span>
-        <i className="why">{because(r)}</i>
+        {link && <i className="why">{link}</i>}
+        {sound && <i className="why sound">{sound}</i>}
         <span className="meta mono">
           {w && <><i className="swatch" style={{ background: w.mark }} title={w.name}></i>{w.name}</>}
           {r.tempo ? ` · ${r.tempo} bpm` : ""}

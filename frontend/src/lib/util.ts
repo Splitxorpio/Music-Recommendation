@@ -7,7 +7,19 @@ export const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v)
 export const REDUCED = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Seeded random numbers, so generated artwork is the same on every visit. */
 export const rand = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
-export const because = (r: { reason?: string }) => (r.reason || "").split(" · ")[0];
+/**
+ * A pick's reason is "link part · sound part": "Because you play A and B", "New to you from X" or
+ * "Sound-alike suggestion", then whatever the sound side says. The link part is recognised by how it
+ * starts (not by position or exact wording); every other part is the sound reason, kept in order.
+ */
+const LINK_START = /^(because\b|new to you\b|sound-alike\b)/i;
+export function splitReason(reason?: string | null): { link: string; sound: string } {
+  const parts = (reason || "").split(/\s*·\s*/).map((p) => p.trim()).filter(Boolean);
+  const at = parts.findIndex((p) => LINK_START.test(p));
+  if (at < 0) return { link: "", sound: parts.join(" · ") };
+  const [link] = parts.splice(at, 1);
+  return { link, sound: parts.join(" · ") };
+}
 /** "2026-10-07" → "07.10.2026", the issue date on the masthead. */
 export const issueDate = (iso: string) => iso.split("-").reverse().join(".");
 

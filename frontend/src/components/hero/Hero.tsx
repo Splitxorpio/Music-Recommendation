@@ -1,7 +1,7 @@
 // Pick Nº 01, shown big as the issue's cover story.
 import { useEffect } from "react";
 import { vars } from "../../lib/css";
-import { because, img, issueDate, sampleColour } from "../../lib/util";
+import { img, issueDate, sampleColour, splitReason } from "../../lib/util";
 import { useTilt } from "../../hooks/useTilt";
 import type { Pick, Profile } from "../../types/api";
 import { Empty, partsLine, Stickers } from "../common/Bits";
@@ -31,6 +31,7 @@ const Arrow = () => (
 function Cover({ pick: r, total, meta }: { pick: Pick; total: number; meta: Profile["meta"] }) {
   const w = useWorldOf()(r.cluster);
   const sleeve = useTilt<HTMLAnchorElement>();
+  const { link, sound } = splitReason(r.reason);
 
   // The whole page's ambient glow takes the top pick's cover colour.
   useEffect(() => {
@@ -63,7 +64,11 @@ function Cover({ pick: r, total, meta }: { pick: Pick; total: number; meta: Prof
       <div className="hero-lines">
         <p className="title">{r.title}</p>
         <p className="artist">{r.artists.join(", ") || r.artist}</p>
-        <p className="because hand"><Arrow /><span>{because(r)}</span></p>
+        {(link || sound) && (
+          <p className="because hand"><Arrow />
+            <span>{link && <span className="link">{link}</span>}{sound && <span className="sound">{sound}</span>}</span>
+          </p>
+        )}
         <p className="meta mono">
           {r.tempo ? <span>{`${r.tempo} BPM`}</span> : null}
           {r.bass_word ? <span>{`${r.bass_word} bass`}</span> : null}
