@@ -76,9 +76,12 @@ export function PressingPlant({ initial }: { initial: PipelineStatus }) {
     try { await start(); } finally { setStarting(false); }
   };
 
-  const ast = p.stage ? p.stages[p.stage] : null;
   const want: CastName = status === "idle" || status === "paused" || status === "error" ? "listener" : status === "done" ? "dancer" : CHAR_FOR[p.stage ?? ""] || "digger";
   const facts = [...p.facts].reverse().slice(0, 6);
+  // Stages run side by side: besides the one in the headline, name what else is going on right now.
+  const meanwhile = playing ? st.stages.filter((s) => s.key !== p.stage && p.stages[s.key]?.state === "active") : [];
+  // The big counter follows the headline stage; if that one has nothing to count yet, the busiest other one.
+  const counted = [p.stage, ...meanwhile.map((s) => s.key)].map((k) => (k ? p.stages[k] : null)).find((x) => x && (x.done || x.total)) ?? null;
 
   return (
     <section className={`plant${finishing ? " lifting" : ""}`} id="plant" aria-live="polite" data-status={status} style={amb ? vars({ "--amb": amb }) : undefined}>
@@ -95,9 +98,12 @@ export function PressingPlant({ initial }: { initial: PipelineStatus }) {
             <span className="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="pl-now-text">{p.now || ""}</span>
           </p>
           <div className="plant-count" id="pl-count">
-            {playing && ast && (ast.done || ast.total)
-              ? <><b>{ast.done ?? 0}</b><span>{ast.total ? `/ ${ast.total}` : ""}</span><small>{ast.label || ""}</small></> : null}
+            {playing && counted
+              ? <><b>{counted.done ?? 0}</b><span>{counted.total ? `/ ${counted.total}` : ""}</span><small>{counted.label || ""}</small></> : null}
           </div>
+          <p className="plant-meanwhile mono" id="pl-meanwhile" style={{ visibility: meanwhile.length ? "visible" : "hidden" }}>
+            at the same time · {meanwhile.map((s) => s.title.toLowerCase()).join(" · ")}
+          </p>
           <div className="plant-action" id="pl-action">
             <Action st={st} status={status} starting={starting} onGo={go} />
           </div>
@@ -115,7 +121,7 @@ export function PressingPlant({ initial }: { initial: PipelineStatus }) {
         <aside className="sleeve-back" aria-label="Analysis stages">
           <p className="mono sb-head">Tracklist <span id="pl-pct">{status === "idle" ? "" : `${Math.round(frac * 100)}%`}</span></p>
           <ol className="sb-list" id="pl-list"><Tracklist st={st} status={status} /></ol>
-          <p className="sb-foot mono">Pressed from your Spotify · ReccoBeats · Deezer · iTunes · MusicBrainz</p>
+          <p className="sb-foot mono">Pressed from your listening and the world's music libraries</p>
         </aside>
       </div>
       <div className="crate-wrap">
@@ -154,11 +160,11 @@ function Copy({ st, status }: CopyProps) {
   if (status === "idle") {
     kicker = "nothing on the turntable yet";
     lines = ["Your records", "aren't pressed yet."];
-    blurb = "Drop the needle and Frequency will pull your Spotify listening, listen to every song it can find, and dig for what to play next.";
+    blurb = "Drop the needle and Frequency will gather your listening, get to know every song it can find, and dig for what to play next.";
   } else if (status === "paused" || status === "error") {
     kicker = active ? `stopped at ${active.side} · ${active.title.toLowerCase()}` : "the needle lifted";
     lines = ["The needle", "lifted."];
-    blurb = p.error ? "" : "The run stopped before the end, probably because the program was closed. Everything measured so far is saved.";
+    blurb = p.error ? "" : "The run stopped before the end. Everything measured so far is saved.";
   } else if (status === "done") {
     kicker = "side b · run out groove";
     lines = ["Pressed.", "Here's your record."];
@@ -190,7 +196,7 @@ function Action({ st, status, starting, onGo }: CopyProps) {
   if (status === "idle") return (
     <>
       {ticket("Drop the needle", "↘ side a")}
-      <ul className="plant-terms hand"><li>takes about 10–15 minutes the first time</li><li>you'll sign in to Spotify once</li><li>you can close this tab, just keep the program running and the lid open</li></ul>
+      <ul className="plant-terms hand"><li>takes about 10 minutes the first time</li><li>you only do this once</li><li>you can close this tab and come back later</li></ul>
     </>
   );
   if (status === "paused" || status === "error") return (

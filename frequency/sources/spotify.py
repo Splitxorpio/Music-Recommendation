@@ -23,13 +23,13 @@ AUTH = "https://accounts.spotify.com/authorize"
 TOKEN = "https://accounts.spotify.com/api/token"
 API = "https://api.spotify.com/v1"
 SCOPES = "user-top-read user-read-recently-played user-library-read"
+TERM_WORDS = {"short_term": "this month", "medium_term": "lately", "long_term": "of all time"}
 SAVED_MAX_PAGES = 20                 # 1,000 saved songs; more adds little to a taste profile and costs requests
 TOP_PAGES = 2                        # ~100 per time range, as the single-user pull did
 SHORT_WAIT_S = 30
-DEV_MODE_MESSAGE = ("Spotify refused access for this account. This server's Spotify app is in development mode, "
-                    "which only works for up to 5 Spotify accounts the operator has added in the Spotify developer "
-                    "dashboard. Ask the operator to add your Spotify email, or use Last.fm or a listening-history "
-                    "upload instead.")
+DEV_MODE_MESSAGE = ("Spotify wouldn't let us in with this account. This site can only connect a handful of invited "
+                    "Spotify accounts, and yours isn't on the list yet. Ask whoever runs it to add you, or use "
+                    "Last.fm or a listening-history file instead.")
 
 
 def authorize_url(state: str) -> str:
@@ -130,7 +130,7 @@ def pull(client: Client, progress=lambda msg: None) -> dict[str, list[Sighting]]
             if not j.get("next"):
                 break
         out[f"top_{term}"] = [s for s in map(_sighting, items) if s]
-        progress(f"top songs ({term.replace('_', ' ')}): {len(out[f'top_{term}'])}")
+        progress(f"your top songs {TERM_WORDS[term]}: {len(out[f'top_{term}'])}")
     j = client.get("me/player/recently-played", limit=50)
     out["recent"] = [s for s in (_sighting(i.get("track"), _ts(i.get("played_at"))) for i in j.get("items", [])) if s]
     saved = []

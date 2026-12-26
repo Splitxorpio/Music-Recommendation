@@ -71,7 +71,7 @@ def _same_origin(request: Request) -> bool:
 def auth_write(request: Request, ctx: Ctx = Depends(auth)) -> Ctx:
     if not _same_origin(request) or not accounts.csrf_ok(ctx.session, request.headers.get(CSRF_HEADER),
                                                          request.cookies.get(CSRF_COOKIE)):
-        raise HTTPException(403, "This request didn't come from the Frequency page (missing or wrong CSRF token).")
+        raise HTTPException(403, "Your session looks out of date. Refresh the page and try again.")
     return ctx
 
 
@@ -90,8 +90,7 @@ def _available() -> M.SourcesAvailable:
     s = settings.get()
     sp = bool(s.spotify_client_id and s.spotify_client_secret)
     return M.SourcesAvailable(spotify=sp, lastfm=bool(s.lastfm_api_key),
-                              spotify_note="This server's Spotify app is in development mode: it only works for up to "
-                                           "5 Spotify accounts the operator has added." if sp else None)
+                              spotify_note="Spotify can only connect a few invited accounts here." if sp else None)
 
 
 def _connections(uid):
@@ -192,9 +191,9 @@ def create_app(serve_frontend: bool = True) -> FastAPI:
     @app.post(f"{v1}/auth/signup", response_model=M.Session, status_code=201)
     def signup(body: M.SignUp, request: Request, response: Response):
         if not settings.get().allow_signup:
-            raise HTTPException(403, "Sign-ups are closed on this server.")
+            raise HTTPException(403, "Sign-ups are closed.")
         if not _same_origin(request):
-            raise HTTPException(403, "Cross-site request refused.")
+            raise HTTPException(403, "Your session looks out of date. Refresh the page and try again.")
         u = accounts.create_user(body.email, body.password, body.display_name)
         token, csrf, exp = accounts.new_session(u["id"], request.headers.get("user-agent"))
         _set_session(response, token, csrf, exp)
@@ -203,7 +202,7 @@ def create_app(serve_frontend: bool = True) -> FastAPI:
     @app.post(f"{v1}/auth/login", response_model=M.Session)
     def login(body: M.SignIn, request: Request, response: Response):
         if not _same_origin(request):
-            raise HTTPException(403, "Cross-site request refused.")
+            raise HTTPException(403, "Your session looks out of date. Refresh the page and try again.")
         u = accounts.authenticate(body.email, body.password)
         token, csrf, exp = accounts.new_session(u["id"], request.headers.get("user-agent"))
         _set_session(response, token, csrf, exp)
@@ -267,7 +266,7 @@ def create_app(serve_frontend: bool = True) -> FastAPI:
     @app.post(f"{v1}/connections/spotify/authorize", response_model=M.AuthorizeUrl)
     def spotify_authorize(ctx: Ctx = Depends(auth_write)):
         if not _available().spotify:
-            raise HTTPException(400, "Spotify isn't set up on this server.")
+            raise HTTPException(400, "Spotify isn't available here.")
         nonce = secrets.token_urlsafe(16)
         return M.AuthorizeUrl(url=spotify.authorize_url(f"{nonce}.{_state_sig(ctx, nonce)}"))
 

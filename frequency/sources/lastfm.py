@@ -13,6 +13,7 @@ from . import Sighting, SourceError
 
 API = "https://ws.audioscrobbler.com/2.0/"
 UA = "Frequency/1.0 (multi-user listening-analysis project)"
+PERIOD_WORDS = {"7day": "this week", "1month": "this month", "12month": "this year"}
 PERIODS = {"top_7day": "7day", "top_1month": "1month", "top_12month": "12month"}
 TOP_LIMIT = 100
 RECENT_LIMIT = 200
@@ -23,7 +24,7 @@ class Client:
     def __init__(self, http=None, pace=True):
         self.key = settings.get().lastfm_api_key
         if not self.key:
-            raise SourceError("Last.fm isn't set up on this server yet (the operator needs to add LASTFM_API_KEY).")
+            raise SourceError("Last.fm isn't available here yet.")
         self.http = http or requests.Session()
         self.pace = pace
         self.requests = 0
@@ -49,9 +50,9 @@ class Client:
                 quota.block("lastfm", 60)
             raise SourceError("Last.fm asked us to slow down; your import will resume shortly.", retry_after=60)
         if err in (10, 26):
-            raise SourceError("This server's Last.fm API key was refused (operator: check LASTFM_API_KEY).")
+            raise SourceError("Last.fm isn't available right now. Try again later.", retry_after=3600)
         if err:
-            raise SourceError(f"Last.fm error {err}: {j.get('message', '')}", retry_after=300)
+            raise SourceError("Last.fm hiccuped; we'll try again shortly.", retry_after=300)
         r.raise_for_status()
         return j
 
@@ -79,7 +80,7 @@ def pull(client: Client, username: str, progress=lambda msg: None) -> dict[str, 
     for signal, period in PERIODS.items():
         j = client.call("user.gettoptracks", user=username, period=period, limit=TOP_LIMIT)
         out[signal] = [s for s in map(_sighting, (j.get("toptracks") or {}).get("track", [])) if s]
-        progress(f"top songs ({period}): {len(out[signal])}")
+        progress(f"your top songs {PERIOD_WORDS[period]}: {len(out[signal])}")
     j = client.call("user.getrecenttracks", user=username, limit=RECENT_LIMIT)
     recent = []
     for t in (j.get("recenttracks") or {}).get("track", []):

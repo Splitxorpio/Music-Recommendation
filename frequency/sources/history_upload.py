@@ -29,16 +29,16 @@ def _json_members(data: bytes, filename: str):
         try:
             z = zipfile.ZipFile(io.BytesIO(data))
         except zipfile.BadZipFile as ex:
-            raise SourceError("That file isn't a readable zip.") from ex
+            raise SourceError("We couldn't open that zip file.") from ex
         infos = [i for i in z.infolist() if i.filename.lower().endswith(".json")
                  and ("streaming_history_audio" in i.filename.lower() or "streaminghistory_music" in i.filename.lower()
                       or ("streaminghistory" in i.filename.lower() and "podcast" not in i.filename.lower()
                           and "video" not in i.filename.lower()))]
         if len(infos) > MAX_MEMBERS or sum(i.file_size for i in infos) > MAX_UNCOMPRESSED:
-            raise SourceError("That export is larger than this server accepts.")
+            raise SourceError("That file is too large.")
         if not infos:
-            raise SourceError("No streaming history files found in that zip (looking for Streaming_History_Audio_*.json "
-                              "or StreamingHistory_music_*.json).")
+            raise SourceError("We couldn't find any listening history in that zip. Use the \"Extended streaming history\" "
+                              "download from Spotify's privacy page.")
         for i in infos:
             yield i.filename, z.read(i)
     else:
@@ -53,9 +53,9 @@ def parse(files: list[tuple[str, bytes]]) -> list[dict]:
             try:
                 rows = json.loads(raw)
             except (ValueError, UnicodeDecodeError) as ex:
-                raise SourceError(f"{name} isn't valid JSON.") from ex
+                raise SourceError("We couldn't read that file. Is it the listening history from Spotify?") from ex
             if not isinstance(rows, list):
-                raise SourceError(f"{name} doesn't look like a streaming history file.")
+                raise SourceError("That file doesn't look like listening history from Spotify.")
             for r in rows:
                 if not isinstance(r, dict):
                     continue
@@ -72,7 +72,7 @@ def parse(files: list[tuple[str, bytes]]) -> list[dict]:
                 if title and artist and at and ms >= MIN_PLAY_MS:
                     plays.append({"title": title, "artist": artist, "spotify_id": sid, "at": at, "ms": ms})
     if not plays:
-        raise SourceError("No music plays (30 s or longer) found in that upload.")
+        raise SourceError("We couldn't find any songs you played for 30 seconds or more in that file.")
     return plays
 
 

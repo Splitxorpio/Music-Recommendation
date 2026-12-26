@@ -131,8 +131,8 @@ function AccountDetails({ onSignedOut }: { onSignedOut: () => void }) {
           const v = e.target.checked;
           try { await setConsent(v); setConsentState(v); } catch (err) { setError(message(err)); }
         }} />
-        <span>Let songs from my library help calibrate clip measurements for everyone (only song measurements are used,
-          never who listened; you can withdraw any time).</span>
+        <span>Let the songs I play help sharpen Frequency's ears for everyone. Only facts about the songs are used,
+          never who listened, and you can withdraw any time.</span>
       </label>
       <button className="acct-link" onClick={async () => { await signOut(); onSignedOut(); }}>Sign out</button>
       <form className="acct-delete" onSubmit={async (e) => {

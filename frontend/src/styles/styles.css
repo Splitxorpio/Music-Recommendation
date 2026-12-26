@@ -595,6 +595,8 @@ body.pressing > .masthead, body.pressing > main, body.pressing > .colophon { dis
 .plant-count b { font-family: var(--f-serif); font-weight: 400; font-size: 54px; line-height: 1; font-variant-numeric: tabular-nums; }
 .plant-count span { font-family: var(--f-serif); font-size: 28px; color: var(--mute); }
 .plant-count small { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); margin-left: 6px; }
+.plant-meanwhile { margin: 4px 0 0; min-height: 1.4em; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.plant-meanwhile::before { content: "⇉ "; color: var(--acid); }
 .plant-action { margin-top: 8px; }
 .plant-action .ticket { border: 0; cursor: pointer; font-family: var(--f-sans); }
 .plant-action .ticket:disabled { opacity: .7; cursor: progress; }

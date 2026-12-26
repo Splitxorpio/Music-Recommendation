@@ -122,7 +122,7 @@ def fit_model(pairs):
     if worst:
         src, t, r = worst
         word = "too high" if r["bias"] > 0 else "too low"
-        P.fact(f"{src.title()} clips read {t} {word} by {abs(r['bias']):.2f}. Corrected.", key="calibration")
+        P.fact(f"Short listens come out {word} on {t} by {abs(r['bias']):.2f}. Corrected.", key="calibration")
     P.finish("calibrate")
     return model
 
@@ -154,7 +154,7 @@ def main():
         save("calibration_model.json", rec["model"])
         net.cache_hit("calibration_reused")
         when = time.strftime("%b %-d", time.localtime(rec["created"]))
-        P.fact(f"Reusing the calibration measured on {when} ({rec['pairs']} songs); no clips re-sent.", key="calibration")
+        P.fact(f"Already tuned our ears on {when}; nothing to redo.", key="calibration")
         P.finish("calibrate")
         print(f"[calibrate] reused stored calibration from {when} ({rec['pairs']} pairs)")
         return

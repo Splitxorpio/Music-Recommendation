@@ -182,7 +182,7 @@ def step_deezer(tracks, itunes):
             print(f"  clip download failed for {tracks[i]['name']}: {ex}")
 
     def done(i, res, n):
-        P.tick(n, len(todo), now=f"found {tracks[i]['name']} — {tracks[i]['artists'][0]} on Deezer", label="checked on Deezer")
+        P.tick(n, len(todo), now=f"found a listen for {tracks[i]['name']} — {tracks[i]['artists'][0]}", label="songs looked for")
         if isinstance(res, Exception):
             print(f"  deezer error for {tracks[i]['name']}: {res}")
         elif res:
@@ -215,7 +215,7 @@ def step_match(tracks):
         return b
 
     def done(i, b, n):
-        P.tick(n, len(todo), now=f"searched iTunes for {tracks[i]['name']} — {tracks[i]['artists'][0]}", label="searched on iTunes")
+        P.tick(n, len(todo), now=f"looking for {tracks[i]['name']} — {tracks[i]['artists'][0]}", label="songs looked for")
         if isinstance(b, Exception):
             print(f"  itunes error for {tracks[i]['name']}: {b}")
         elif b and b["score"] >= MATCH_MIN:
@@ -293,7 +293,7 @@ def step_audio(tracks, features, matches):
     est, bass = load_estimates_cached(), load_bass_cached()      # the same dicts early results go into
     todo = [i for i in matches if i not in bass or (i not in features and i not in est)]
     print(f"[audio] {len(todo)} clips to process")
-    P.stage("lowend", total=len(todo), label="clips measured")
+    P.stage("lowend", total=len(todo), label="songs measured")
     loudest = max(bass.values(), key=lambda b: b["low_end_share"], default=None)
 
     def work(i):
@@ -436,10 +436,10 @@ def main():
             rescued[tracks[i]["artists"][0]] = rescued.get(tracks[i]["artists"][0], 0) + 1
     if rescued:
         a, n = max(rescued.items(), key=lambda x: x[1])
-        P.fact(f"Deezer had {n} {a} songs nobody else had", key="rescued")
+        P.fact(f"Found {n} {a} songs nobody else had notes on", key="rescued")
     itunes = step_match({i: t for i, t in tracks.items() if i not in deezer})
     matches = {i: m for i, m in {**itunes, **deezer}.items() if i in tracks}
-    P.fact(f"Found 30-second clips for {len(matches)} of {len(tracks)} songs")
+    P.fact(f"Found a short listen of {len(matches)} of your {len(tracks)} songs")
     P.finish("previews")
     est, bass = step_audio(tracks, features, matches)
     step_merge(tracks, features, est, bass)
