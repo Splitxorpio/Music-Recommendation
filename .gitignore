@@ -8,3 +8,9 @@
 /frontend/dist
 /data
 .pytest_cache
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+.ruff_cache/
+.mypy_cache/
