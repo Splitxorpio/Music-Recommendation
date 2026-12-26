@@ -8,6 +8,13 @@ source is newer than the build) and these endpoints:
   /img?u=<cover url>       same-origin image pass-through (lets the page sample artwork colour), cached to cache/img/
 With an empty cache the page shows the loading screen and runs the analysis (pipeline.py) in the background.
 Standard library only, bound to 127.0.0.1 so nothing is exposed beyond this machine.
+
+Every request must carry a loopback Host (127.0.0.1, localhost or [::1]; blocks DNS rebinding) and, when the
+browser sends an Origin, that Origin must be this same host (blocks another web page from posting to the
+local server, e.g. to start a re-dig and spend provider quota). `npm run dev` (Vite, which forwards /api and
+/img here) passes without setup because the proxy keeps the page's own Host and Origin. If your setup rewrites
+the Host header, list the page's origin(s) in FREQUENCY_ALLOWED_ORIGINS (comma-separated, e.g.
+http://127.0.0.1:5173) before starting this server.
 """
 import hashlib
 import json
@@ -35,7 +42,31 @@ STATIC, IMG = FRONTEND / "dist", CACHE / "img"
 IMG.mkdir(parents=True, exist_ok=True)
 PORT = 8050
 IMG_HOSTS = ("cdn-images.dzcdn.net", "e-cdns-images.dzcdn.net", "i.scdn.co", "mosaic.scdn.co")
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 NEEDED = ("enriched.json", "profile.json", "candidates.json", "artwork.json")
+
+
+def request_allowed(host, origin, extra_origins=()):
+    """(ok, why not): is this request from this machine's own page? `host` and `origin` are the raw header
+    values (None when absent). A missing Host, a non-loopback Host, or an Origin that isn't the same host
+    (or listed in `extra_origins`) is refused. A missing Origin is fine (same-origin GETs and tools like curl)."""
+    if not host:
+        return False, "missing Host header"
+    try:
+        name = urlparse("//" + host.strip()).hostname
+    except ValueError:
+        name = None
+    if name not in LOOPBACK_HOSTS:
+        return False, f"Host {host!r} is not this machine"
+    if origin is None:
+        return True, ""
+    o = origin.strip().rstrip("/").lower()
+    if o in {e.strip().rstrip("/").lower() for e in extra_origins if e.strip()}:
+        return True, ""
+    u = urlparse(o)
+    if u.scheme in ("http", "https") and u.netloc and u.netloc == host.strip().lower() and not u.path:
+        return True, ""
+    return False, f"Origin {origin!r} is not this page"
 
 
 def build_page():
@@ -137,7 +168,16 @@ class Handler(BaseHTTPRequestHandler):
     def json(self, obj):
         self.send(200, json.dumps(obj).encode(), "application/json")
 
+    def allowed(self):
+        ok, why = request_allowed(self.headers.get("Host"), self.headers.get("Origin"),
+                                  os.environ.get("FREQUENCY_ALLOWED_ORIGINS", "").split(","))
+        if not ok:
+            self.send(403, f"forbidden: {why}".encode(), "text/plain")
+        return ok
+
     def do_GET(self):
+        if not self.allowed():
+            return
         u = urlparse(self.path)
         q = parse_qs(u.query)
         if u.path == "/api/pipeline":
@@ -155,6 +195,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, path.read_bytes(), mimetypes.guess_type(str(path))[0] or "application/octet-stream")
 
     def do_POST(self):
+        if not self.allowed():
+            return
         u = urlparse(self.path)
         if u.path == "/api/pipeline/start":
             start_pipeline(refresh=parse_qs(u.query).get("refresh", ["0"])[0] == "1")
