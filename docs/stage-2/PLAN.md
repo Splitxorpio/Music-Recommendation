@@ -32,7 +32,7 @@ The registry at the bottom is the single source of truth for status; the orchest
 
 Effort: S ≤ 1 day, M 2–5 days (agent-time is shorter).
 
-### T1 · #5 Scene score on newer favourites — Algorithm agent, branch `stage-2/algorithm`
+### T1 · #5 Scene score on newer favourites — Algorithm agent, branch `stage2-algorithm`
 - **Root cause (hypotheses, to be tested in this order):** (1) a candidate's missing scene is filled from the library artists linking to it (`recommend.score_all`), which inflates candidates relative to holdout songs; (2) the genre mix is dominated by long-standing genres.
 - **Implementation:** run the harness; A/B (1) treat inferred scene as unknown (None, already ignored by `total()`); (2) a stronger recency weight in `taste_profile.genre_mix` only if (1) is not enough; (3) re-fit the 50/25/25 weights on the harness, only if the harness says so. Keep each change as its own commit with harness before/after in the message.
 - **Files:** `recommend.py`, `taste_profile.py` (genre mix), `tools/evaluation_baseline.json`, `tests/golden/*` + `tests/test_regression.py` expectations, `docs/EVALUATION.md`.
@@ -54,14 +54,14 @@ Effort: S ≤ 1 day, M 2–5 days (agent-time is shorter).
 - **Acceptance:** every pick with sound data carries a sound reason naming a real library song; golden regenerated.
 - **Effort:** S. **Parallel:** no.
 
-### T4 · #8a Show the full reason — Frontend agent, branch `stage-2/frontend`
+### T4 · #8a Show the full reason — Frontend agent, branch `stage2-frontend`
 - **Root cause:** `because()` cuts at the first " · ".
 - **Implementation:** a small pure function that splits a reason into link part and sound part; Hero, Crate tile and tooltip render both (tile keeps its size; tooltip shows all). No new endpoints, no new fields.
 - **Files:** `frontend/src/lib/util.ts`, `logic.test.ts`, `components/hero/Hero.tsx`, `components/crate/Crate.tsx`, `styles/styles.css` (only if needed). Owns `frontend/package.json` for the vite bump (T6 defers that part to it).
 - **Acceptance:** every pick shows its sound reason; vitest + `tsc` pass; visual check at 1440 and 390 px with a headless browser if one is obtainable, else stated as not checked.
 - **Effort:** S. **Parallel:** yes.
 
-### T5 · #10 Validate provider data — Reliability agent, branch `stage-2/reliability`
+### T5 · #10 Validate provider data — Reliability agent, branch `stage2-reliability`
 - **Root cause:** any non-empty 200 from ReccoBeats analysis is stored; `values={}` becomes a permanent estimate and the remeasure condition never fires.
 - **Implementation:** one validator (`enrich_audio` side, shared by both paths): all nine traits present, numeric and in range; a rejected response is not stored; a burst of rejections trips the breaker in `net.py`; `frequency/cli.py remeasure --since` for already-poisoned rows.
 - **Files:** `enrich_audio.py`, `frequency/services/measure.py`, `frequency/cli.py`, `net.py` (breaker hook only), new tests.
@@ -74,7 +74,7 @@ Effort: S ≤ 1 day, M 2–5 days (agent-time is shorter).
 - **Acceptance:** cross-site POST refused (test); the S-1 style upload memtest stays under 200 MB RSS (measured).
 - **Effort:** S. **Parallel:** yes with T1–T4 (disjoint files).
 
-### T7 · #9 CI and static analysis — QA agent, after integration, branch `stage-2/ci`
+### T7 · #9 CI and static analysis — QA agent, after integration, branch `stage2-ci`
 - GitHub Actions: postgres:17 service, pytest, vitest, tsc, ruff (F, E9, B). Fix or explicitly scope any violations ruff finds; no test weakening. Deploy-from-tag is a documentation change only (no deployment exists to change).
 - **Effort:** S. **Parallel:** no (touches many files by lint fixes).
 
@@ -117,13 +117,13 @@ Statuses: Not Started → In Progress → Implemented → Tested → Reviewed �
 
 | ID | Task | Agent | Branch | Status | Files | Depends | Tests | Review | Integration |
 |---|---|---|---|---|---|---|---|---|---|
-| #5 | T1 | Algorithm | stage-2/algorithm | Not Started | | baseline | | | |
-| #7a | T2 | Algorithm | stage-2/algorithm | Not Started | | T1 | | | |
-| #8b | T3 | Algorithm | stage-2/algorithm | Not Started | | T2 | | | |
-| #8a | T4 | Frontend | stage-2/frontend | Not Started | | — | | | |
-| #10 | T5 | Reliability | stage-2/reliability | Not Started | | — | | | |
-| #11 | T6 | Reliability | stage-2/reliability | Not Started | | T5 | | | |
-| #9 | T7 | QA | stage-2/ci | Not Started | | integration | | | |
+| #5 | T1 | Algorithm | stage2-algorithm | Not Started | | baseline | | | |
+| #7a | T2 | Algorithm | stage2-algorithm | Not Started | | T1 | | | |
+| #8b | T3 | Algorithm | stage2-algorithm | Not Started | | T2 | | | |
+| #8a | T4 | Frontend | stage2-frontend | Not Started | | — | | | |
+| #10 | T5 | Reliability | stage2-reliability | Not Started | | — | | | |
+| #11 | T6 | Reliability | stage2-reliability | Not Started | | T5 | | | |
+| #9 | T7 | QA | stage2-ci | Not Started | | integration | | | |
 | #6 | — | — | — | Deferred (N-1) | | owner | | | |
 | #7b | — | — | — | Deferred | | | | | |
 | #12 | — | — | — | Deferred (⚑) | | owner | | | |
