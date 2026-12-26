@@ -19,7 +19,10 @@ from . import Sighting, SourceError
 
 MIN_PLAY_MS = 30_000
 MAX_MEMBERS = 200
-MAX_UNCOMPRESSED = 600 * 1024 * 1024      # guards against zip bombs
+MAX_UNCOMPRESSED = 600 * 1024 * 1024      # guards against zip bombs: real bytes read, across the whole zip
+MAX_MEMBER = 32 * 1024 * 1024             # one history file is a few MB in practice; it is held in memory (~5x while parsed)
+MIN_BYTES_PER_OBJECT = 60                 # a play is >= ~100 bytes of JSON; a flood of tiny `{}` costs ~100x its size in memory
+CHUNK = 1024 * 1024
 SIGNAL_SIZES = {"history_90d": 100, "history_365d": 100, "history_all": 200, "history_frequent": 600}
 FREQUENT_MIN_PLAYS = 5
 
@@ -39,10 +42,27 @@ def _json_members(data: bytes, filename: str):
         if not infos:
             raise SourceError("We couldn't find any listening history in that zip. Use the \"Extended streaming history\" "
                               "download from Spotify's privacy page.")
-        for i in infos:
-            yield i.filename, z.read(i)
+        budget = MAX_UNCOMPRESSED
+        for i in infos:                       # the header's file_size is only a hint: count the bytes actually produced
+            raw = _read_bounded(z, i, min(MAX_MEMBER, budget))
+            budget -= len(raw)
+            yield i.filename, raw
     else:
+        if len(data) > MAX_MEMBER:
+            raise SourceError("That file is too large.")
         yield filename, data
+
+
+def _read_bounded(z: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) -> bytes:
+    """One member's bytes, aborting as soon as more than `limit` have come out (never trusts the header size)."""
+    out, n = [], 0
+    with z.open(info) as f:
+        while chunk := f.read(CHUNK):
+            n += len(chunk)
+            if n > limit:
+                raise SourceError("That file is too large.")
+            out.append(chunk)
+    return b"".join(out)
 
 
 def parse(files: list[tuple[str, bytes]]) -> list[dict]:
@@ -50,6 +70,8 @@ def parse(files: list[tuple[str, bytes]]) -> list[dict]:
     plays = []
     for fname, data in files:
         for name, raw in _json_members(data, fname):
+            if raw.count(b"{") * MIN_BYTES_PER_OBJECT > len(raw):      # checked before json.loads builds the objects
+                raise SourceError("That file doesn't look like listening history from Spotify.")
             try:
                 rows = json.loads(raw)
             except (ValueError, UnicodeDecodeError) as ex:
