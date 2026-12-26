@@ -120,7 +120,7 @@ Statuses: Not Started → In Progress → Implemented → Tested → Reviewed �
 | #5 | T1 | Algorithm | stage2-algorithm | In Progress | | baseline | | | |
 | #7a | T2 | Algorithm | stage2-algorithm | In Progress | | T1 | | | |
 | #8b | T3 | Algorithm | stage2-algorithm | In Progress | | T2 | | | |
-| #8a | T4 | Frontend | stage2-frontend | In Progress | | — | | | |
+| #8a | T4 | Frontend | stage2-frontend | Integrated | frontend/src (util.ts, Hero, Crate, css, logic.test), package.json+lock | — | tsc clean, vitest 13/13, build ok, audit 0 vulns (re-run by orchestrator) | orchestrator diff review; headless visual check by agent (stub data, not real covers) | merged into stage-2 |
 | #10 | T5 | Reliability | stage2-reliability | In Progress | | — | | | |
 | #11 | T6 | Reliability | stage2-reliability | In Progress | | T5 | | | |
 | #9 | T7 | QA | stage2-ci | Not Started | | integration | | | |
