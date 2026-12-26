@@ -36,7 +36,7 @@ COOKIE, CSRF_COOKIE, CSRF_HEADER = "freq_session", "freq_csrf", "x-csrf-token"
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 IMG_HOSTS = ("cdn-images.dzcdn.net", "e-cdns-images.dzcdn.net", "i.scdn.co", "mosaic.scdn.co")
 DIST = settings.ROOT / "frontend" / "dist"
-IMG = settings.ROOT / "data" / "img"
+IMG = settings.data_dir() / "img"
 GENERIC_FAILURE = ("Something went wrong on our side and the run stopped. Everything done so far is saved; "
                    "start it again to carry on.")
 log = logging.getLogger("frequency.api")

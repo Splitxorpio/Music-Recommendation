@@ -2,16 +2,31 @@
 migrations once per session and emptied before each test. No test makes a real provider request: the
 `no_network` guard below fails any attempt to open an outside connection."""
 import os
+import shutil
 import socket
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
+from cryptography.fernet import Fernet
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+# Isolation from a live install. This must happen before `frequency` is imported (settings read the environment)
+# and every subprocess a test starts inherits it: a throw-away data folder (work folders, uploads, clips, images)
+# and a throw-away encryption key. Job ids restart at 1 in the test database, so without this a test's
+# "job-1" folder would be the real job-1 folder.
+TEST_DATA = Path(tempfile.mkdtemp(prefix="frequency-test-data-"))
+os.environ["FREQUENCY_DATA_DIR"] = str(TEST_DATA)
+os.environ["FREQUENCY_SECRET_KEY"] = Fernet.generate_key().decode()
+os.environ.pop("FREQUENCY_SECRET_KEY_PREVIOUS", None)
+os.environ.pop("FREQUENCY_CLIP_STORE", None)
+
 from frequency import db, settings  # noqa: E402
+
+assert settings.data_dir().resolve() != (ROOT / "data").resolve(), "tests must not use the live data folder"
 
 TEST_URL = os.environ.get("DATABASE_URL_TEST", "")
 SEEDED = {}
@@ -30,6 +45,7 @@ def test_database():
         SEEDED["quota_buckets"] = cur.fetchall()
     yield
     db.close_pools()
+    shutil.rmtree(TEST_DATA, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)

@@ -9,6 +9,12 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 
+def data_dir() -> Path:
+    """Where this install keeps work folders, uploads, clips and cached images. FREQUENCY_DATA_DIR moves all of
+    it (the tests point it at a throw-away folder so they can never touch a live install's files)."""
+    return Path(os.environ.get("FREQUENCY_DATA_DIR") or ROOT / "data")
+
+
 def _bool(name, default=False):
     v = os.environ.get(name)
     return default if v is None else v.strip().lower() in ("1", "true", "yes", "on")
@@ -30,7 +36,7 @@ class Settings:
     secure_cookies: bool = field(default_factory=lambda: _bool("FREQUENCY_SECURE_COOKIES"))
     session_days: int = field(default_factory=lambda: int(os.environ.get("FREQUENCY_SESSION_DAYS", "14")))
     allow_signup: bool = field(default_factory=lambda: _bool("FREQUENCY_ALLOW_SIGNUP", True))
-    clip_store: Path = field(default_factory=lambda: Path(os.environ.get("FREQUENCY_CLIP_STORE") or ROOT / "data" / "clips"))
+    clip_store: Path = field(default_factory=lambda: Path(os.environ.get("FREQUENCY_CLIP_STORE") or data_dir() / "clips"))
     # Preview clips are deleted once measured (~0.5 MB each, ~1,000 per new library); 1 keeps them.
     keep_clips: bool = field(default_factory=lambda: _bool("FREQUENCY_KEEP_CLIPS"))
     upload_max_bytes: int = field(default_factory=lambda: int(os.environ.get("FREQUENCY_UPLOAD_MAX_MB", "50")) * 1024 * 1024)

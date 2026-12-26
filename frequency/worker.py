@@ -25,9 +25,9 @@ import time
 import traceback
 from pathlib import Path
 
-from .settings import ROOT
+from .settings import ROOT, data_dir
 
-WORK = ROOT / "data" / "work"
+WORK = data_dir() / "work"
 MEASURE_LEASE_S = int(os.environ.get("FREQUENCY_MEASURE_LEASE_S", 180))
 PIPELINE_LEASE_S = int(os.environ.get("FREQUENCY_PIPELINE_LEASE_S", 60))
 HEARTBEAT_S = float(os.environ.get("FREQUENCY_HEARTBEAT_S", 15))
@@ -238,7 +238,7 @@ class Worker:
         while not self.stopping.wait(3600):
             try:
                 provider_cache.evict()
-                for f in (ROOT / "data" / "uploads").glob("*/*.enc"):   # safety net: no upload outlives a day
+                for f in (data_dir() / "uploads").glob("*/*.enc"):   # safety net: no upload outlives a day
                     if time.time() - f.stat().st_mtime > 86400:
                         f.unlink(missing_ok=True)
                 with db.system() as cur:

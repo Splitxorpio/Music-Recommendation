@@ -74,7 +74,7 @@ def delete_upload(upload_path: str | None):
 
 def save_upload(user_id, filename: str, data: bytes) -> str:
     """Keep an uploaded export encrypted on disk until the import job has read it."""
-    d = settings.ROOT / "data" / "uploads" / str(user_id)
+    d = settings.data_dir() / "uploads" / str(user_id)
     d.mkdir(parents=True, exist_ok=True)
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", filename)[:100] or "upload"
     p = d / f"{uuid.uuid4().hex}.enc"
@@ -83,7 +83,7 @@ def save_upload(user_id, filename: str, data: bytes) -> str:
 
 
 def delete_uploads(user_id):
-    d = settings.ROOT / "data" / "uploads" / str(user_id)
+    d = settings.data_dir() / "uploads" / str(user_id)
     for f in d.glob("*.enc") if d.exists() else []:
         f.unlink(missing_ok=True)
 

@@ -12,7 +12,7 @@ import pytest
 
 from conftest import ROOT, TEST_URL, make_user
 from fakes import providers
-from frequency import catalog, db, jobs, userdata
+from frequency import catalog, db, jobs, settings, userdata
 from frequency.services import library, runs
 
 TIMEOUT_S = 240
@@ -73,7 +73,7 @@ def stop(*procs):
 def dump_logs(tmp_path):
     for f in sorted(tmp_path.glob("worker-*.log")):
         print(f.name, f.read_text()[-4000:])
-    for f in sorted((ROOT / "data" / "work").glob("job-*/child.log")):
+    for f in sorted((settings.data_dir() / "work").glob("job-*/child.log")):
         print(f, f.read_text()[-4000:])
 
 
@@ -116,7 +116,7 @@ def test_two_users_two_workers_share_work_and_respect_quota(fake, tmp_path):
     assert shared_estimates, "the overlap includes songs that needed an analysis"
     for t in shared_estimates:
         assert "clip_estimate" in m[t] and fake.analyses[int(dz[t])] == 1
-    assert not list((ROOT / "data" / "uploads" / str(a)).glob("*.enc")), "uploads deleted after import"
+    assert not list((settings.data_dir() / "uploads" / str(a)).glob("*.enc")), "uploads deleted after import"
     assert not [f for f in (tmp_path / "clips").rglob("*") if f.is_file()], "measured clips deleted"
 
 
