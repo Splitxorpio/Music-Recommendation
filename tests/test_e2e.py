@@ -146,3 +146,28 @@ def test_killed_worker_is_taken_over_without_repeating_analyses(fake, tmp_path):
     print(f"analyses: {sum(fake.analyses.values())} for {len(fake.analyses)} clips, repeated after the kill: {repeated}")
     assert repeated <= 2, f"at most the {2} analyses in flight at the kill may repeat; got {repeated}"
     assert fake.rejections["analysis"] == 0
+
+
+def test_run_reports_where_time_went_and_digs_ahead_during_measuring(fake, tmp_path):
+    """Every run records per-stage timings; the candidate search's Deezer requests happen during the library's
+    measuring wait, so the gather stage itself finds them already cached."""
+    a, ja = start_run("a@x.com", range(0, 12))
+    w = start_worker(fake, tmp_path)
+    try:
+        rows = wait_for([ja])
+    finally:
+        stop(w)
+    if rows[0]["status"] != "completed":
+        dump_logs(tmp_path)
+    assert rows[0]["status"] == "completed", rows
+    with db.system() as cur:
+        res = jobs.get(cur, ja)["result"]
+        prog = jobs.get(cur, ja)["progress"]["pipeline"]
+    t = res["timings"]
+    assert set(t) >= {"import", "measure_library", "genres", "profile", "gather", "measure_candidates", "finalize"}
+    assert res["total_s"] > 0 and all(v["active_s"] >= 0 for v in t.values())
+    assert prog["dig_ahead"] == "done", prog.get("dig_ahead")
+    dig = t["measure_library"]["requests"].get("deezer", 0)
+    late = t["gather"]["requests"].get("deezer", 0)
+    assert dig > 50, f"the search's Deezer requests were made during the library wait ({dig})"
+    assert late <= dig * 0.2, f"gather found them cached: {late} Deezer requests then vs {dig} earlier"

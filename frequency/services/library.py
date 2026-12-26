@@ -9,7 +9,7 @@ from ..sources import SourceError, history_upload, lastfm, spotify
 
 def _store(user_id, provider, signals, source_stats, progress):
     flat = [s for ss in signals.values() for s in ss]
-    mapping, rstats = resolve.resolve(flat, source=provider, progress=lambda n, t: progress(f"matched {n} of {t} songs"))
+    mapping, rstats = resolve.resolve(flat, source=provider, progress=lambda n, t: progress(f"sorting out your songs: {n} of {t}"))
     import taste_profile
     rows = {sig: [{"track_id": mapping[s.key()], "weight": taste_profile.SOURCE_WEIGHT.get(sig, 1.0),
                    "play_count": s.play_count, "last_played_at": s.last_played_at} for s in ss]
@@ -54,7 +54,9 @@ def import_lastfm(user_id, progress=lambda m: None) -> dict:
 
 
 def import_history(user_id, upload_path: str, progress=lambda m: None) -> dict:
-    """The upload is stored encrypted until imported, then deleted (only the derived listening is kept)."""
+    """Imports are repeatable: the upload stays (encrypted) until the run that used it ends, and is then deleted
+    (delete_upload), so a crash between importing and saving the run's progress can be retried safely. Only the
+    derived listening is kept."""
     p = Path(upload_path)
     if not p.exists():
         raise SourceError("The uploaded file is gone (already imported, or removed). Please upload it again.")
@@ -62,9 +64,12 @@ def import_history(user_id, upload_path: str, progress=lambda m: None) -> dict:
     plays = history_upload.parse([(name.decode(), crypto.decrypt_bytes(blob))])
     signals, stats = history_upload.signals(plays)
     progress(f"{stats['plays']} plays of {stats['songs']} songs in your history")
-    out = _store(user_id, "history_upload", signals, stats, progress)
-    p.unlink(missing_ok=True)
-    return out
+    return _store(user_id, "history_upload", signals, stats, progress)
+
+
+def delete_upload(upload_path: str | None):
+    if upload_path:
+        Path(upload_path).unlink(missing_ok=True)
 
 
 def save_upload(user_id, filename: str, data: bytes) -> str:

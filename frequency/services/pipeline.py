@@ -10,10 +10,21 @@ candidate pool, and is deleted when the run ends.
   "waits" = the stage enqueued shared measure_track jobs and gives its turn back (job.wait) until they're done,
   so no worker sits idle holding a lease while ReccoBeats paces analyses. Every stage is idempotent: a run that
   crashed or was killed resumes at the stage it was in and skips work already stored.
+
+Dig-ahead: ReccoBeats' allowance is the bottleneck, so it must never sit idle. While the library's measurements
+run (shared jobs on the measure threads), the run itself does the work that doesn't need them (library artist
+genres from MusicBrainz, and the Deezer requests the candidate search will make) and leaves the answers in the
+shared cache. The real genres/gather stages then read those answers instead of fetching them, so their results
+are the same, only earlier.
+
+Every run records where its time went (state["timings"], copied into the job result): per stage, the time spent
+working, the wall-clock time from first entry to completion (the difference is waiting), and the outside
+requests it made, by service.
 """
 import json
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
 from pathlib import Path
 
 from .. import calibration, catalog, db, jobs, provider_cache, userdata
@@ -102,6 +113,36 @@ def _library_artist_ids(user_id):
         return [r["artist_id"] for r in cur.fetchall()]
 
 
+def _request_counts() -> dict[str, int]:
+    import net
+    with net._mlock:
+        return {k: v["requests"] for k, v in net._stats.items()}
+
+
+def _record_timing(state, stage, started, before, finished):
+    """Add one call of a stage to state["timings"]. Survives waits and restarts: it lives in the job's progress."""
+    now = time.time()
+    rec = state.setdefault("timings", {}).setdefault(stage, {"first": started, "active_s": 0.0, "calls": 0, "requests": {}})
+    rec["active_s"] = round(rec["active_s"] + (now - started), 2)
+    rec["calls"] += 1
+    for k, n in _request_counts().items():
+        d = n - before.get(k, 0)
+        if d:
+            rec["requests"][k] = rec["requests"].get(k, 0) + d
+    if finished:
+        rec["wall_s"] = round(now - rec["first"], 2)
+
+
+def timing_summary(state) -> dict:
+    """Per stage: working seconds, wall seconds (finished stages), waiting seconds, outside requests."""
+    out = {}
+    for stage, r in (state.get("timings") or {}).items():
+        wall = r.get("wall_s")
+        out[stage] = {"active_s": r["active_s"], "wall_s": wall, "waiting_s": round(wall - r["active_s"], 2) if wall else None,
+                      "calls": r["calls"], "requests": r["requests"]}
+    return out
+
+
 def run(job, workdir: Path) -> dict:
     """Run stages until the run finishes or has to wait. Returns the outcome for the parent worker:
     {"action": "finish", "status", "result"} | {"action": "wait", "seconds"} | {"action": "fail", "error", "retryable"}."""
@@ -114,13 +155,17 @@ def run(job, workdir: Path) -> dict:
     out = {"state": state}
     try:
         while state["stage"] != "done":
-            step = globals()["stage_" + state["stage"]]
+            stage = state["stage"]
+            step = globals()["stage_" + stage]
+            t0, before = time.time(), _request_counts()
             res = step(job, user_id, payload, state, workdir, P)
+            _record_timing(state, stage, t0, before, finished=not res)
             if res:                                    # wait
                 return {**out, "action": "wait", "seconds": res}
             state["stage"] = STAGES[STAGES.index(state["stage"]) + 1] if state["stage"] != STAGES[-1] else "done"
         P.end_run()
-        return {**out, "action": "finish", "status": state.get("final_status", "completed"), "result": state.get("result", {})}
+        result = {**state.get("result", {}), "timings": timing_summary(state), "total_s": round(time.time() - state["begun"], 1)}
+        return {**out, "action": "finish", "status": state.get("final_status", "completed"), "result": result}
     except SourceError as ex:
         if ex.retry_after:
             P.fact(str(ex), key="wait")
@@ -158,7 +203,7 @@ def stage_measure_library(job, user_id, payload, state, workdir, P):
     if not state.get("library_requested"):
         P.stage("notes", total=len(tids), label="songs looked up")
         off = measure.official(tids, progress=lambda n, t: P.tick(n, t))
-        P.fact(f"Official notes for {len(off)} of {len(tids)} songs", key="notes")
+        P.fact(f"Found notes on {len(off)} of your {len(tids)} songs", key="notes")
         P.finish("notes")
         state["library_requested"] = measure.request_measurements(tids, for_job=job["id"], priority=INTERACTIVE_PRIORITY,
                                                                   tenant=user_id)
@@ -166,14 +211,61 @@ def stage_measure_library(job, user_id, payload, state, workdir, P):
     P.stage("previews")
     P.stage("lowend", total=sum(d.values()), label="songs measured")
     P.tick(d.get("completed", 0) + d.get("failed", 0), sum(d.values()) or None)
+    if live and not state.get("dig_ahead"):
+        _dig_ahead(job, user_id, state, P)             # work that doesn't need the measurements, while they run
+        live, d = _deps_live(job["id"])
     if live:
         return WAIT_S
     P.finish("previews")
     P.finish("lowend")
 
 
+def _dig_ahead(job, user_id, state, P):
+    """Fetch, during the library-measuring wait, what the next stages would otherwise fetch after it:
+      A. the candidate search's Deezer requests (related artists, radio, top songs, song details)
+      B. the library artists' genres (MusicBrainz), then the MusicBrainz relationships and the Deezer searches
+         for the related names, as soon as the artists' identities exist
+    Answers go to the shared cache; nothing here changes a result. It's an optimisation, so a failure only
+    means the later stages do that work themselves."""
+    import candidates
+    t0 = time.time()
+    enriched, features, isrc_map, _ = build_enriched(user_id)
+    artist_ids = _library_artist_ids(user_id)
+
+    def search_pass():
+        # no fingerprint yet, so no ReccoBeats sound-alike suggestions (they need it); everything else is the same
+        candidates.gather(enriched, features, isrc_map, None, use_relations=False, mbids={}, rel_cache={}, recco_cache={})
+
+    def genres_then_relations():
+        P.stage("genres", label="artists asked about")     # runs beside the measuring: its own line on the tracklist
+        genres.ensure(artist_ids)
+        P.finish("genres")
+        with db.system() as cur:
+            cur.execute("SELECT DISTINCT a.name, a.mbid::text AS mbid FROM artists a WHERE a.id = ANY(%s) AND a.mbid IS NOT NULL",
+                        (artist_ids,))
+            mbids = {r["name"]: r["mbid"] for r in cur.fetchall()}
+        candidates.gather(enriched, features, isrc_map, None, use_relations=True, mbids=mbids,
+                          rel_cache=CacheDict("mb_relations", 30 * 86400), recco_cache={})
+
+    ex = ThreadPoolExecutor(max_workers=2)
+    futures = [ex.submit(search_pass), ex.submit(genres_then_relations)]
+    try:
+        while not all(f.done() for f in futures):      # keep the loading screen's measuring counter moving meanwhile
+            _, d = _deps_live(job["id"])
+            P.tick(d.get("completed", 0) + d.get("failed", 0), sum(d.values()) or None)
+            wait_futures(futures, timeout=2)
+        failed = [f.exception() for f in futures if f.exception()]
+        state["dig_ahead"] = f"failed: {type(failed[0]).__name__}: {str(failed[0])[:150]}" if failed else "done"
+    finally:
+        ex.shutdown(wait=True)
+    state["dig_ahead_s"] = round(time.time() - t0, 1)
+
+
 def stage_genres(job, user_id, payload, state, workdir, P):
-    P.stage("genres", label="artists described")
+    if state.get("dig_ahead") == "done":               # already asked while the measuring ran
+        state["genres"] = genres.ensure(_library_artist_ids(user_id))
+        return
+    P.stage("genres", label="artists asked about")
     state["genres"] = genres.ensure(_library_artist_ids(user_id))
     P.finish("genres")
 
@@ -183,15 +275,15 @@ def stage_profile(job, user_id, payload, state, workdir, P):
     P.stage("calibrate")
     with db.system() as cur:
         cal = calibration.active(cur)
-    P.fact(f"Clip estimates corrected with calibration {cal['version']}" if cal else
-           "No validated calibration yet: clip estimates are used as measured and labelled unvalidated.", key="calibration")
+    if cal:
+        P.fact("Tuned our ears to the way a short listen sounds", key="calibration")
     P.finish("calibrate")
     P.stage("fingerprint")
     enriched, _, _, keys = build_enriched(user_id)
     usable = sum(1 for t in enriched.values() if t["features"])
     if usable < MIN_TRACKS:
-        raise SourceError(f"Only {usable} of your songs could be measured; at least {MIN_TRACKS} are needed to find "
-                          f"your sub-tastes. Add more listening (or another source) and try again.")
+        raise SourceError(f"We could only get to know {usable} of your songs, and we need at least {MIN_TRACKS} to work "
+                          f"out your tastes. Add more listening (or another source) and try again.")
     with db.system() as cur:
         g = genres.by_name(cur, _library_artist_ids(user_id))
     profile = taste_profile.build_profile(enriched, g, calibration={})
@@ -313,6 +405,7 @@ def stage_finalize(job, user_id, payload, state, workdir, P):
         userdata.save_results(cur, user_id, run_id, {c["track_id"]: c for c in cands.values()}, status, stats)
     state.update(final_status=status, result={"run_id": str(run_id), "candidates": len(cands), "measured": len(chosen),
                                               "failed_measurements": failed})
+    library.delete_upload(payload.get("upload_path"))        # the run is done with the user's file
     P.finish("crates")
     P.stage("sleeves")
     P.finish("sleeves")

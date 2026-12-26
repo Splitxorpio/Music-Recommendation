@@ -31,6 +31,7 @@ WORK = ROOT / "data" / "work"
 MEASURE_LEASE_S = int(os.environ.get("FREQUENCY_MEASURE_LEASE_S", 180))
 PIPELINE_LEASE_S = int(os.environ.get("FREQUENCY_PIPELINE_LEASE_S", 60))
 HEARTBEAT_S = float(os.environ.get("FREQUENCY_HEARTBEAT_S", 15))
+PROGRESS_S = float(os.environ.get("FREQUENCY_PROGRESS_S", 2))     # how often a running user's loading screen is refreshed
 
 
 def event(**kw):
@@ -81,15 +82,16 @@ def _exit_with_parent():
 class Heartbeat(threading.Thread):
     """Renews a job's lease until stopped. Sets .cancelled / .lost when that happens."""
 
-    def __init__(self, job, lease_s, progress_fn=None):
+    def __init__(self, job, lease_s, progress_fn=None, every=None):
         super().__init__(daemon=True)
         self.job, self.lease_s, self.progress_fn = job, lease_s, progress_fn
+        self.every = every or HEARTBEAT_S
         self.stop_evt = threading.Event()
         self.cancelled = self.lost = False
 
     def run(self):
         from . import jobs
-        while not self.stop_evt.wait(HEARTBEAT_S):
+        while not self.stop_evt.wait(self.every):
             try:
                 if not jobs.heartbeat(self.job, self.lease_s, self.progress_fn() if self.progress_fn else None):
                     self.cancelled = True
@@ -160,6 +162,7 @@ class Worker:
 
     def run_child(self, job):
         from . import jobs
+        from .services import library
         work = WORK / f"job-{job['id']}"
         work.mkdir(parents=True, exist_ok=True)
         outcome_file = work / "outcome.json"
@@ -177,7 +180,7 @@ class Worker:
         child = subprocess.Popen([sys.executable, "-u", "-m", "frequency.worker", "--child", str(job["id"]),
                                   job["lease_token"]], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
         self.children[job["id"]] = child
-        hb = Heartbeat(job, PIPELINE_LEASE_S, progress)
+        hb = Heartbeat(job, PIPELINE_LEASE_S, progress, every=min(PROGRESS_S, HEARTBEAT_S))
         hb.start()
         try:
             while child.poll() is None:
@@ -196,6 +199,7 @@ class Worker:
         if hb.lost:
             return
         if hb.cancelled:
+            library.delete_upload((job["payload"] or {}).get("upload_path"))
             jobs.finish(job, "cancelled", progress=progress())
             shutil.rmtree(work, ignore_errors=True)
             return
@@ -226,6 +230,7 @@ class Worker:
                 if not final:                               # keep the stage reached, so the retry resumes there
                     cur.execute("UPDATE jobs SET progress = %s WHERE id = %s", (db.jsonb(progress()), job["id"]))
             if final:
+                library.delete_upload((job["payload"] or {}).get("upload_path"))
                 shutil.rmtree(work, ignore_errors=True)
 
     def maintenance_loop(self):
@@ -233,6 +238,9 @@ class Worker:
         while not self.stopping.wait(3600):
             try:
                 provider_cache.evict()
+                for f in (ROOT / "data" / "uploads").glob("*/*.enc"):   # safety net: no upload outlives a day
+                    if time.time() - f.stat().st_mtime > 86400:
+                        f.unlink(missing_ok=True)
                 with db.system() as cur:
                     cur.execute("DELETE FROM sessions WHERE expires_at < now()")
                     cur.execute("SELECT id FROM jobs WHERE kind = 'user_pipeline' AND status IN ('completed', 'partially_completed', 'failed', 'cancelled')"
