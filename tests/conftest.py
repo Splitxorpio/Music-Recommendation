@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 TEST_DATA = Path(tempfile.mkdtemp(prefix="frequency-test-data-"))
 os.environ["FREQUENCY_DATA_DIR"] = str(TEST_DATA)
 os.environ["FREQUENCY_SECRET_KEY"] = Fernet.generate_key().decode()
+os.environ["FREQUENCY_ALLOW_SIGNUP"] = "1"        # the shipped default is closed (ADR-001); API tests sign up
 os.environ.pop("FREQUENCY_SECRET_KEY_PREVIOUS", None)
 os.environ.pop("FREQUENCY_CLIP_STORE", None)
 

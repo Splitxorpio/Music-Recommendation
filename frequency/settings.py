@@ -35,7 +35,7 @@ class Settings:
     # Cookies are marked Secure when the site is served over HTTPS (set this when a TLS proxy is in front).
     secure_cookies: bool = field(default_factory=lambda: _bool("FREQUENCY_SECURE_COOKIES"))
     session_days: int = field(default_factory=lambda: int(os.environ.get("FREQUENCY_SESSION_DAYS", "14")))
-    allow_signup: bool = field(default_factory=lambda: _bool("FREQUENCY_ALLOW_SIGNUP", True))
+    allow_signup: bool = field(default_factory=lambda: _bool("FREQUENCY_ALLOW_SIGNUP", False))
     clip_store: Path = field(default_factory=lambda: Path(os.environ.get("FREQUENCY_CLIP_STORE") or data_dir() / "clips"))
     # Preview clips are deleted once measured (~0.5 MB each, ~1,000 per new library); 1 keeps them.
     keep_clips: bool = field(default_factory=lambda: _bool("FREQUENCY_KEEP_CLIPS"))

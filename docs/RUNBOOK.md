@@ -94,7 +94,7 @@ Stopping a worker is always safe:
   tokens.
 * **Uploads**: stored encrypted only until imported, then deleted. Orphaned uploads of deleted users are removed
   with the account.
-* **Closing sign-ups**: set `FREQUENCY_ALLOW_SIGNUP=0` and restart the API. Create accounts with
+* **Sign-ups are closed by default** (ADR-001, personal tool). To open them set `FREQUENCY_ALLOW_SIGNUP=1` and restart the API; to close, unset it or set 0. Create accounts with
   `cli create-user --email …`.
 
 ## Secrets
