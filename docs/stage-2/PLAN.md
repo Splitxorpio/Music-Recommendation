@@ -117,12 +117,12 @@ Statuses: Not Started → In Progress → Implemented → Tested → Reviewed �
 
 | ID | Task | Agent | Branch | Status | Files | Depends | Tests | Review | Integration |
 |---|---|---|---|---|---|---|---|---|---|
-| #5 | T1 | Algorithm | stage2-algorithm | Not Started | | baseline | | | |
-| #7a | T2 | Algorithm | stage2-algorithm | Not Started | | T1 | | | |
-| #8b | T3 | Algorithm | stage2-algorithm | Not Started | | T2 | | | |
-| #8a | T4 | Frontend | stage2-frontend | Not Started | | — | | | |
-| #10 | T5 | Reliability | stage2-reliability | Not Started | | — | | | |
-| #11 | T6 | Reliability | stage2-reliability | Not Started | | T5 | | | |
+| #5 | T1 | Algorithm | stage2-algorithm | In Progress | | baseline | | | |
+| #7a | T2 | Algorithm | stage2-algorithm | In Progress | | T1 | | | |
+| #8b | T3 | Algorithm | stage2-algorithm | In Progress | | T2 | | | |
+| #8a | T4 | Frontend | stage2-frontend | In Progress | | — | | | |
+| #10 | T5 | Reliability | stage2-reliability | In Progress | | — | | | |
+| #11 | T6 | Reliability | stage2-reliability | In Progress | | T5 | | | |
 | #9 | T7 | QA | stage2-ci | Not Started | | integration | | | |
 | #6 | — | — | — | Deferred (N-1) | | owner | | | |
 | #7b | — | — | — | Deferred | | | | | |
