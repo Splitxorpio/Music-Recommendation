@@ -117,13 +117,30 @@ Statuses: Not Started → In Progress → Implemented → Tested → Reviewed �
 
 | ID | Task | Agent | Branch | Status | Files | Depends | Tests | Review | Integration |
 |---|---|---|---|---|---|---|---|---|---|
-| #5 | T1 | Algorithm | stage2-algorithm | In Progress | | baseline | | | |
+| #5 | T1 | Algorithm | stage2-algorithm | In Progress (agent reports 3 variants tried, none helped; awaiting final report) | | baseline | | | |
 | #7a | T2 | Algorithm | stage2-algorithm | In Progress | | T1 | | | |
 | #8b | T3 | Algorithm | stage2-algorithm | In Progress | | T2 | | | |
 | #8a | T4 | Frontend | stage2-frontend | Integrated | frontend/src (util.ts, Hero, Crate, css, logic.test), package.json+lock | — | tsc clean, vitest 13/13, build ok, audit 0 vulns (re-run by orchestrator) | orchestrator diff review; headless visual check by agent (stub data, not real covers) | merged into stage-2 |
-| #10 | T5 | Reliability | stage2-reliability | In Progress | | — | | | |
-| #11 | T6 | Reliability | stage2-reliability | In Progress | | T5 | | | |
+| #10 | T5 | Reliability | stage2-reliability | Integrated | enrich_audio.py, net.py, frequency/services/measure.py, frequency/cli.py, tests/test_provider_validation.py | — | merged tree 181/181 (orchestrator, clean DB); new validator accepts all 163 stored real estimates | orchestrator diff review | merged into stage-2 |
+| #11 | T6 | Reliability (+ Frontend for vite) | stage2-reliability, stage2-frontend | Integrated (live `chmod 600 .env` done; live `npm ci` for vite still to do) | dashboard.py, frequency/api/app.py, frequency/sources/history_upload.py, tests/test_dashboard_guard.py, tests/test_upload_limits.py | T5 | as #10 | orchestrator diff review | merged into stage-2 |
 | #9 | T7 | QA | stage2-ci | Not Started | | integration | | | |
 | #6 | — | — | — | Deferred by owner (N-1) | | owner | | | |
 | #7b | — | — | — | Deferred | | | | | |
 | #12 | — | — | — | Deferred (⚑) | | owner | | | |
+
+## 8. New findings (added during Stage 2)
+
+Severity / confidence in brackets. None of these are fixed unless stated.
+
+| ID | Finding | Source |
+|---|---|---|
+| N-1 | Play counts exist only in the frozen backend; the single-user tool has none. #6 deferred by owner decision. [info / high] | orchestrator |
+| N-2 | `frequency/services/measure.official()` stores `/audio-features` values with no validation: an empty or partial official row would block clip estimation forever (same class as #10). [medium / high] | Reliability agent |
+| N-3 | `calibrate.py:analyse()` and `legacy_import._traits` take provider values unvalidated, so a bad analysis could corrupt fitted calibration pairs. [medium / medium] | Reliability agent |
+| N-4 | e2e fixtures leak `frequency.worker` processes when a test fails or is interrupted; orphans keep polling the same test database with a different key and make every later run on that database fail ("can't be decrypted"). Confirmed by the orchestrator: 10 orphans made both the baseline and the merged tree fail 12/12; killing them gave 181/181. [medium / high] | Reliability agent, reproduced by orchestrator |
+| N-5 | `test_killed_worker_is_taken_over_without_repeating_analyses` asserts zero quota rejections and is timing-sensitive under machine load. It passed 5 of 6 clean runs; its one clean-setup failure is unexplained. [low-medium / medium] | Reliability agent, orchestrator |
+| N-6 | `tests/test_api.py::test_spotify_connection_tokens_are_encrypted...` fails in any checkout without `.env` unless `SPOTIPY_CLIENT_ID`/`SPOTIPY_CLIENT_SECRET` are set. CI (#9) must set dummy values. [low / high] | Reliability agent, confirmed |
+| N-7 | New upload caps (32 MB per member, 60 bytes per `{`) are estimates, not checked against a real Spotify export; a legitimate large export could be refused. Backend is frozen, so low priority. [low / low] | Reliability agent |
+| N-8 | Chunked request bodies on any unsafe method now get 411. Fine for browsers; check before putting a proxy that re-chunks in front of the backend. [low / medium] | orchestrator |
+| N-9 | Crate-grid width in `styles.css` hard-codes a 108 px text allowance per row; tiles are now about 15 px taller per row because of the sound line, and longer wording from #8b will be truncated on tiles (full text stays in the tooltip). [low / high] | Frontend agent |
+| N-10 | Scene AUC on newer favourites is low and none of three tested fixes helped (inferring-as-unknown made it worse, 0.41 to 0.33). Cause unexplained. See docs/stage-2/ALGORITHM.md once merged. [high / medium] | Algorithm agent (interim) |
