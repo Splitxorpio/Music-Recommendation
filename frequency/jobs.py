@@ -14,7 +14,6 @@ Lifecycle:  queued ──claim──▶ running ──▶ completed | partially_
     for twice (two users needing one track's analysis) is one job.
   * Waiting on other jobs (wait()) doesn't use up attempts.
 """
-import json
 import socket
 import os
 import uuid

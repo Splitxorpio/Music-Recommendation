@@ -5,12 +5,8 @@ Read-only on Spotify. Saves results to cache/ so later runs don't repeat lookups
 import json
 import re
 import time
-from pathlib import Path
 
-import requests
-import spotipy
 from dotenv import load_dotenv
-from spotipy.oauth2 import SpotifyOAuth
 
 import net
 import progress as P

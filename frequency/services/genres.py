@@ -84,6 +84,6 @@ def by_name(cur, artist_ids) -> dict[str, dict[str, float]]:
     for aid, g in catalog.artist_genres(cur, names).items():
         if g or names[aid] not in out:
             out[names[aid]] = g
-    for aid, n in names.items():
+    for n in names.values():
         out.setdefault(n, {})
     return out

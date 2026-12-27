@@ -6,7 +6,6 @@ the scaling/centroids needed to score new songs, and each track's cluster.
 """
 import json
 from collections import defaultdict
-from pathlib import Path
 
 import numpy as np
 from sklearn.cluster import KMeans

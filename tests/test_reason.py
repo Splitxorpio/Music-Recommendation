@@ -1,5 +1,4 @@
 """recommend.reason(): the sound part names the nearest library song and the two closest traits (Stage 2, #8b)."""
-import numpy as np
 
 import recommend as R
 

@@ -20,13 +20,11 @@ Deezer responses are cached in cache/deezer_cache.json (and identical in-flight 
 shared), so re-runs are fast. Clips go to cache/previews/.
 """
 import json
-import re
 import threading
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
-import requests
 
 import deezer
 import net

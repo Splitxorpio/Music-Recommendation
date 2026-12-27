@@ -1,12 +1,10 @@
 """The web API: accounts, sessions, CSRF, tenant isolation over HTTP, connections, uploads, deletion."""
-import json
 
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import make_user
 from fakes import providers
-from frequency import accounts, connections, crypto, db, jobs
+from frequency import accounts, connections, db
 from frequency.api.app import create_app
 from frequency.sources import spotify
 from seed import seed_analysis
@@ -120,7 +118,7 @@ def test_spotify_connection_tokens_are_encrypted_and_never_returned(app, monkeyp
         "access_token": secret, "refresh_token": "REFRESH-abc", "scopes": ["user-top-read"],
         "expires_at": datetime.now(timezone.utc) + timedelta(hours=1)})
     monkeypatch.setattr(spotify.Client, "me", lambda self: {"id": "spuser", "display_name": "Sp User"})
-    assert c.get(f"/api/v1/connections/spotify/callback?code=c&state=forged.sig", follow_redirects=False).status_code == 400
+    assert c.get("/api/v1/connections/spotify/callback?code=c&state=forged.sig", follow_redirects=False).status_code == 400
     r = c.get(f"/api/v1/connections/spotify/callback?code=c&state={state}", follow_redirects=False)
     assert r.status_code == 303
     uid = c.get("/api/v1/me").json()["id"]

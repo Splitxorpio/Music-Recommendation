@@ -14,7 +14,6 @@ Each song gets three 0-100 parts:
 import json
 import math
 from collections import defaultdict
-from pathlib import Path
 
 import numpy as np
 

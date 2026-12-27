@@ -1,0 +1,106 @@
+# Checks that run on every push and pull request (Stage 2 finding #9).
+#
+# NOTE: this file was written and checked locally (YAML parsed, and every `run:` command was run in the same order
+# on a developer machine). It has not been run by GitHub yet; the first real run may need small fixes.
+#
+# What is NOT gated here: `python tools/evaluate.py --check`. It compares against a baseline recorded on the
+# owner's real listening cache, which is private and not in the repository, so it cannot run in CI. The harness
+# is covered instead by tests/test_evaluate.py (inside the backend job), which runs it on synthetic data with a
+# known answer. Run the real check by hand before and after any scoring change (docs/EVALUATION.md).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The tests need a database that is not owned by a superuser (a superuser skips row-level security, which
+      # the tenant-isolation tests rely on), so the role and database are created in the step below.
+      DATABASE_URL_TEST: postgresql://frequency_app:ci-only-password@localhost:5432/frequency_test
+      # tests/test_api.py needs these two to exist; the values are never sent anywhere.
+      SPOTIPY_CLIENT_ID: dummy
+      SPOTIPY_CLIENT_SECRET: dummy
+    steps:
+      - uses: actions/checkout@v4
+      # 3.14 is what requirements.txt was resolved and tested on (the project .venv is 3.14.8). If a pinned
+      # package (librosa/numba/numpy) has no wheel for the runner's 3.14, this is the line to change.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Create the test role and database
+        run: |
+          python - <<'PY'
+          import psycopg
+          with psycopg.connect("postgresql://postgres:postgres@localhost:5432/postgres", autocommit=True) as c:
+              c.execute("CREATE ROLE frequency_app LOGIN PASSWORD 'ci-only-password' NOSUPERUSER NOBYPASSRLS")
+              c.execute("CREATE DATABASE frequency_test OWNER frequency_app")
+          PY
+      - name: Tests
+        run: python -m pytest -q tests
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install ruff (pinned in requirements-dev.txt)
+        run: pip install -r requirements-dev.txt
+      - name: Ruff (rules F, E9, B; see ruff.toml)
+        run: ruff check .
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      # The development machine runs Node 26; Vite 8 needs at least 20.19 / 22.12.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-fund
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Unit tests
+        run: npx vitest run
+      - name: Build
+        run: npm run build
+      - name: Dependency audit (high and critical only)
+        run: npm audit --audit-level=high
