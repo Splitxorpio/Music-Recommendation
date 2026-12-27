@@ -46,3 +46,20 @@ python tools/evaluate.py --pool-dir POOL_DIR --compare-pool OTHER  # two digs of
 - Loading a frozen pool needs no network and no K-means (the saved reference fingerprint is used), so `--pool-dir` runs in a few seconds and gives the same numbers every time. The harness refuses a pool whose holdout no longer matches the library (the digest of the held-out song ids differs): dig it again.
 - Without `--pool-dir` nothing changes: same code path, same `tools/evaluation_baseline.json`, `--check` against the real cache still says "Baseline unchanged".
 - What the numbers can and cannot show is written in the docstring of `tools/evaluate.py` (pool recall counts songs you went on to pick that the dig could reach, not songs that were reachable; the AUC positives are songs you picked and the negatives are unknowns; the measured candidates were already filtered by a sound + connection pre-score; connection AUC is lifted by own-artist links of "known" songs, so read the `new_only` rows).
+
+### First pool numbers (26 Dec 2026; GEN_VERSION 1, SCORING_VERSION 1; `tools/evaluation_pool_baseline.json`)
+Holdout `newest_lists_only` (59 songs held out of the dig, 54 usable; reference 590 songs), three independent digs of it, and one `not_long_term` dig (102 usable holdout songs). Each dig: 1,356 to 1,434 candidates, 360 measured, about 2,470 to 2,560 live requests, 6.1 to 7.1 minutes awake.
+
+| Pool | Holdout songs in pool (measured) | Holdout artists in pool (new to reference) | AUC total, all modes [95% CI], n_pos | AUC connection, all modes | AUC scene, all modes | AUC sound, all modes | Top 25: median year, share before 2020 |
+|---|---|---|---|---|---|---|---|
+| newest, dig 1 | 10/54 (5) | 21/32 (5/12) | 0.60 [0.43, 0.77], 5 | 0.56 [0.36, 0.77] | 0.73 [0.55, 0.89] | 0.38 [0.19, 0.56] | 2018, 0.56 |
+| newest, dig 2 | 10/54 (5) | 20/32 (5/12) | 0.62 [0.41, 0.82], 5 | 0.55 [0.32, 0.77] | 0.72 [0.55, 0.88] | 0.44 [0.21, 0.70] | 2018, 0.60 |
+| newest, dig 3 | 8/54 (2) | 22/32 (6/12) | 0.44 [0.24, 0.65], 2 | 0.36 [0.20, 0.53] | 0.74 [0.46, 0.99] | 0.29 [0.10, 0.50] | 2019, 0.60 |
+| not long-term | 18/102 (9) | 27/42 (6/15) | 0.75 [0.58, 0.88], 9 | 0.64 [0.50, 0.76] | 0.77 [0.68, 0.86] | 0.58 [0.37, 0.75] | 2021, 0.48 |
+
+How to read it (the instrument, not a verdict on the algorithm):
+- **Recall is low and mostly "known" songs.** About 1 in 5 holdout songs is in the pool, and most of those are unheard songs by artists the reference already plays; only 2 to 4 are by new artists. Of the 10 found, only half were measured, so the harness can score only 2 to 5 positives: every interval above is wide, and the `new_only` rows have 2 to 3 positives.
+- **Scene is the one part clearly above chance (0.72 to 0.77, intervals above 0.5 except dig 3) on a pool dug from reference-only seeds**, where the saved-pool baseline had it at 0.41. That is consistent with the earlier diagnosis that the old number was a pool-composition artefact (N-10), but it is still 2 to 9 positives and measured candidates are pre-filtered; do not read it as "scene works".
+- **Sound is at or below chance (0.29 to 0.58)** and connection near chance (0.36 to 0.64): with so few positives, neither can be told from 0.5 here.
+- **Dig-to-dig noise is large relative to the signal.** Three digs of one holdout: songs in pool 8 to 10, measured positives 2 to 5, connection AUC 0.36 to 0.56 (new-only 0.53 to 0.61), total AUC 0.44 to 0.62, top-25 median year 2018 to 2019. Two digs share about 75% of their candidate songs, 77 to 79% of the measured ones and 64% of the default top 25. A pool change is only worth believing if it moves a number by clearly more than these ranges, or if both digs of the new code move the same way.
+- Dig 2 left 7 of 152 measured artists (4.6%) without genres (under the 5% limit, not topped up: that top-up was added afterwards); digs 1 and 3 and `not_long_term` ended with 0 missing after at most one top-up round.
