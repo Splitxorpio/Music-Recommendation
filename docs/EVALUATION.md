@@ -63,3 +63,17 @@ How to read it (the instrument, not a verdict on the algorithm):
 - **Sound is at or below chance (0.29 to 0.58)** and connection near chance (0.36 to 0.64): with so few positives, neither can be told from 0.5 here.
 - **Dig-to-dig noise is large relative to the signal.** Three digs of one holdout: songs in pool 8 to 10, measured positives 2 to 5, connection AUC 0.36 to 0.56 (new-only 0.53 to 0.61), total AUC 0.44 to 0.62, top-25 median year 2018 to 2019. Two digs share about 75% of their candidate songs, 77 to 79% of the measured ones and 64% of the default top 25. A pool change is only worth believing if it moves a number by clearly more than these ranges, or if both digs of the new code move the same way.
 - Dig 2 left 7 of 152 measured artists (4.6%) without genres (under the 5% limit, not topped up: that top-up was added afterwards); digs 1 and 3 and `not_long_term` ended with 0 missing after at most one top-up round.
+
+## Stage-2 measurement budget variants (N-13 / N-18; 26 Dec 2026)
+Question: does a different choice of which ~360 candidates get measured (a) raise how many holdout songs in the pool are measured, (b) without hurting the rankings, (c) without making the top 25 older, (d) at acceptable cost? Method: `tools/restage_pool.py` replays stage 2 on a frozen pool (same gathered candidates, so no dig-to-dig noise) under a variant (`candidates.choose()`); songs the baseline measured are reused, newly chosen songs are measured for real. The baseline rule reproduces every saved pool's measured set exactly (0 differences on 6 pools), so a variant's pool differs from the baseline's only by the songs the budget rule changed.
+Variants: `v1_prior` (unknown sound counts as the artist's mates' mean sound, else the pool mean, not 50), `v2_reserved` (20% of each bucket reserved for songs released in the last 2 years), `v3_bigger` (160 per bucket instead of 120).
+
+Measured holdout songs in the pool (the rule's primary number; baseline / v1 / v2 / v3), holdout size 54, 54, 54, 102:
+| Pool | In pool | baseline | v1_prior | v2_reserved | v3_bigger |
+|---|---|---|---|---|---|
+| newest_lists_only a | 10 | 5 | 5 | 4 | 7 |
+| newest_lists_only b | 10 | 5 | 5 | 4 | 7 |
+| newest_lists_only c | 8 | 2 | 3 | 3 | 5 |
+| not_long_term | 18 | 9 | 12 | 9 | 11 |
+
+Cost per fresh dig (analyses the chosen songs need; baseline / v1 / v2 / v3, per pool a, b, c, not_long_term): 83, 84, 88, 81 / 89, 97, 96, 94 / 108, 117, 115, 110 / 103, 109, 110, 105. Only v3 raises the measured count on every pool; it also makes the top 25 on the two full pools earlier (median year 2024 to 2022 and 2023, share before 2020 0.36 to 0.44 and 0.28 to 0.36). No variant is the default: `BUDGET_VARIANT` stays `baseline`.
