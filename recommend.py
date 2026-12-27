@@ -22,6 +22,10 @@ from taste_profile import Z_CAP, build_rows, correct_estimate, load, score_track
 
 from config import CACHE
 WEIGHTS = {"sound": 0.5, "scene": 0.25, "connection": 0.25}
+# Bump when a change makes the same candidate pool and fingerprint produce different scores, picks or reasons
+# (weights, scene/sound/connection maths, rank() rules). Stamped into cache/candidates_meta.json; the rule is in
+# docs/EVALUATION.md. Wording-only changes to a reason do not count.
+SCORING_VERSION = 1
 LINK_WORDS = {"related": "related to", "radio": "on the radio for", "musicbrainz": "has worked with",
               "own": "", "reccobeats": "sounds like your"}
 

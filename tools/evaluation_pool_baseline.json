@@ -1,0 +1,523 @@
+{
+ "pools": {
+  "newest_lists_only": {
+   "bootstrap_reps": 1000,
+   "holdout": "newest_lists_only",
+   "k": 25,
+   "pool": {
+    "clean": true,
+    "dig_date": "2026-12-26",
+    "gen_version": 1,
+    "git_head": "d61f63e",
+    "holdout_chosen": 59,
+    "n_candidates": 1415,
+    "n_measured": 360,
+    "reference_songs": 590,
+    "scoring_version": 1,
+    "scoring_version_now": 1
+   },
+   "product_top25": {
+    "distinct_artists": 21,
+    "holdout_songs_among_picks": 2,
+    "median_release_year": 2018.0,
+    "picks": 25,
+    "share_before_2020": 0.56
+   },
+   "ranking": {
+    "all_modes": {
+     "auc_connection": {
+      "auc": 0.5574647887323944,
+      "ci95": [
+       0.3560281690140845,
+       0.7676690140845069
+      ],
+      "n_neg": 355,
+      "n_pos": 5
+     },
+     "auc_scene": {
+      "auc": 0.7307042253521127,
+      "ci95": [
+       0.5538028169014084,
+       0.8919154929577464
+      ],
+      "n_neg": 355,
+      "n_pos": 5
+     },
+     "auc_sound": {
+      "auc": 0.3783098591549296,
+      "ci95": [
+       0.1931830985915493,
+       0.5586267605633803
+      ],
+      "n_neg": 355,
+      "n_pos": 5
+     },
+     "auc_total": {
+      "auc": 0.6047887323943661,
+      "ci95": [
+       0.42640140845070423,
+       0.7673591549295775
+      ],
+      "n_neg": 355,
+      "n_pos": 5
+     },
+     "hit_at_25": {
+      "expected_by_chance": 0.35,
+      "hits": 0,
+      "k": 25
+     }
+    },
+    "new_only": {
+     "auc_connection": {
+      "auc": 0.6075949367088608,
+      "ci95": [
+       0.4007383966244726,
+       0.7932489451476793
+      ],
+      "n_neg": 237,
+      "n_pos": 3
+     },
+     "auc_scene": {
+      "auc": 0.8783403656821378,
+      "ci95": [
+       0.7130801687763713,
+       0.9859528832630098
+      ],
+      "n_neg": 237,
+      "n_pos": 3
+     },
+     "auc_sound": {
+      "auc": 0.379746835443038,
+      "ci95": [
+       0.1729957805907173,
+       0.5358649789029536
+      ],
+      "n_neg": 237,
+      "n_pos": 3
+     },
+     "auc_total": {
+      "auc": 0.740506329113924,
+      "ci95": [
+       0.45358649789029537,
+       0.919831223628692
+      ],
+      "n_neg": 237,
+      "n_pos": 3
+     },
+     "hit_at_25": {
+      "expected_by_chance": 0.31,
+      "hits": 1,
+      "k": 25
+     }
+    }
+   },
+   "recall": {
+    "by_mode_hop": {
+     "known/hop1": 6,
+     "new/hop1": 4
+    },
+    "holdout_artists": 32,
+    "holdout_artists_in_pool": 21,
+    "holdout_artists_new_in_pool": 5,
+    "holdout_artists_new_to_reference": 12,
+    "holdout_songs": 54,
+    "in_pool": 10,
+    "in_pool_measured": 5,
+    "in_pool_share": 0.1852,
+    "in_pool_unmeasured": 5,
+    "matched_by_isrc": 8,
+    "matched_by_name_only": 2
+   }
+  },
+  "newest_lists_only_dig2": {
+   "bootstrap_reps": 1000,
+   "holdout": "newest_lists_only",
+   "k": 25,
+   "pool": {
+    "clean": true,
+    "dig_date": "2026-12-26",
+    "gen_version": 1,
+    "git_head": "d61f63e",
+    "holdout_chosen": 59,
+    "n_candidates": 1434,
+    "n_measured": 360,
+    "reference_songs": 590,
+    "scoring_version": 1,
+    "scoring_version_now": 1
+   },
+   "product_top25": {
+    "distinct_artists": 22,
+    "holdout_songs_among_picks": 2,
+    "median_release_year": 2018.0,
+    "picks": 25,
+    "share_before_2020": 0.6
+   },
+   "ranking": {
+    "all_modes": {
+     "auc_connection": {
+      "auc": 0.5498591549295775,
+      "ci95": [
+       0.3196971830985916,
+       0.774669014084507
+      ],
+      "n_neg": 355,
+      "n_pos": 5
+     },
+     "auc_scene": {
+      "auc": 0.7185915492957746,
+      "ci95": [
+       0.5540492957746479,
+       0.8830985915492958
+      ],
+      "n_neg": 355,
+      "n_pos": 5
+     },
+     "auc_sound": {
+      "auc": 0.4352112676056338,
+      "ci95": [
+       0.20618309859154932,
+       0.6975
+      ],
+      "n_neg": 355,
+      "n_pos": 5
+     },
+     "auc_total": {
+      "auc": 0.6163380281690141,
+      "ci95": [
+       0.40785915492957747,
+       0.8211478873239436
+      ],
+      "n_neg": 355,
+      "n_pos": 5
+     },
+     "hit_at_25": {
+      "expected_by_chance": 0.35,
+      "hits": 1,
+      "k": 25
+     }
+    },
+    "new_only": {
+     "auc_connection": {
+      "auc": 0.5281293952180028,
+      "ci95": [
+       0.3480836849507736,
+       0.6948136427566807
+      ],
+      "n_neg": 237,
+      "n_pos": 3
+     },
+     "auc_scene": {
+      "auc": 0.8713080168776371,
+      "ci95": [
+       0.7256504922644164,
+       0.9915611814345991
+      ],
+      "n_neg": 237,
+      "n_pos": 3
+     },
+     "auc_sound": {
+      "auc": 0.38396624472573837,
+      "ci95": [
+       0.23475738396624474,
+       0.5344936708860759
+      ],
+      "n_neg": 237,
+      "n_pos": 3
+     },
+     "auc_total": {
+      "auc": 0.7074542897327707,
+      "ci95": [
+       0.4918073136427567,
+       0.90014064697609
+      ],
+      "n_neg": 237,
+      "n_pos": 3
+     },
+     "hit_at_25": {
+      "expected_by_chance": 0.31,
+      "hits": 0,
+      "k": 25
+     }
+    }
+   },
+   "recall": {
+    "by_mode_hop": {
+     "known/hop1": 6,
+     "new/hop1": 3,
+     "new/hop2": 1
+    },
+    "holdout_artists": 32,
+    "holdout_artists_in_pool": 20,
+    "holdout_artists_new_in_pool": 5,
+    "holdout_artists_new_to_reference": 12,
+    "holdout_songs": 54,
+    "in_pool": 10,
+    "in_pool_measured": 5,
+    "in_pool_share": 0.1852,
+    "in_pool_unmeasured": 5,
+    "matched_by_isrc": 9,
+    "matched_by_name_only": 1
+   }
+  },
+  "newest_lists_only_dig3": {
+   "bootstrap_reps": 1000,
+   "holdout": "newest_lists_only",
+   "k": 25,
+   "pool": {
+    "clean": true,
+    "dig_date": "2026-12-26",
+    "gen_version": 1,
+    "git_head": "694bc5c",
+    "holdout_chosen": 59,
+    "n_candidates": 1427,
+    "n_measured": 360,
+    "reference_songs": 590,
+    "scoring_version": 1,
+    "scoring_version_now": 1
+   },
+   "product_top25": {
+    "distinct_artists": 23,
+    "holdout_songs_among_picks": 1,
+    "median_release_year": 2019.0,
+    "picks": 25,
+    "share_before_2020": 0.6
+   },
+   "ranking": {
+    "all_modes": {
+     "auc_connection": {
+      "auc": 0.36312849162011174,
+      "ci95": [
+       0.19692737430167598,
+       0.5335893854748602
+      ],
+      "n_neg": 358,
+      "n_pos": 2
+     },
+     "auc_scene": {
+      "auc": 0.7395251396648045,
+      "ci95": [
+       0.46225558659217875,
+       0.9916201117318436
+      ],
+      "n_neg": 358,
+      "n_pos": 2
+     },
+     "auc_sound": {
+      "auc": 0.29399441340782123,
+      "ci95": [
+       0.1005586592178771,
+       0.5027932960893855
+      ],
+      "n_neg": 358,
+      "n_pos": 2
+     },
+     "auc_total": {
+      "auc": 0.4420391061452514,
+      "ci95": [
+       0.24158519553072627,
+       0.6452513966480447
+      ],
+      "n_neg": 358,
+      "n_pos": 2
+     },
+     "hit_at_25": {
+      "expected_by_chance": 0.14,
+      "hits": 0,
+      "k": 25
+     }
+    },
+    "new_only": {
+     "auc_connection": {
+      "auc": 0.5294117647058824,
+      "ci95": [
+       0.3004201680672269,
+       0.7542016806722689
+      ],
+      "n_neg": 238,
+      "n_pos": 2
+     },
+     "auc_scene": {
+      "auc": 0.8497899159663865,
+      "ci95": [
+       0.6596638655462185,
+       1.0
+      ],
+      "n_neg": 238,
+      "n_pos": 2
+     },
+     "auc_sound": {
+      "auc": 0.33088235294117646,
+      "ci95": [
+       0.14070378151260504,
+       0.5294117647058824
+      ],
+      "n_neg": 238,
+      "n_pos": 2
+     },
+     "auc_total": {
+      "auc": 0.625,
+      "ci95": [
+       0.36339285714285713,
+       0.8823529411764706
+      ],
+      "n_neg": 238,
+      "n_pos": 2
+     },
+     "hit_at_25": {
+      "expected_by_chance": 0.21,
+      "hits": 0,
+      "k": 25
+     }
+    }
+   },
+   "recall": {
+    "by_mode_hop": {
+     "known/hop1": 4,
+     "new/hop1": 3,
+     "new/hop2": 1
+    },
+    "holdout_artists": 32,
+    "holdout_artists_in_pool": 22,
+    "holdout_artists_new_in_pool": 6,
+    "holdout_artists_new_to_reference": 12,
+    "holdout_songs": 54,
+    "in_pool": 8,
+    "in_pool_measured": 2,
+    "in_pool_share": 0.1481,
+    "in_pool_unmeasured": 6,
+    "matched_by_isrc": 8,
+    "matched_by_name_only": 0
+   }
+  },
+  "not_long_term": {
+   "bootstrap_reps": 1000,
+   "holdout": "not_long_term",
+   "k": 25,
+   "pool": {
+    "clean": true,
+    "dig_date": "2026-12-26",
+    "gen_version": 1,
+    "git_head": "694bc5c",
+    "holdout_chosen": 123,
+    "n_candidates": 1356,
+    "n_measured": 360,
+    "reference_songs": 526,
+    "scoring_version": 1,
+    "scoring_version_now": 1
+   },
+   "product_top25": {
+    "distinct_artists": 21,
+    "holdout_songs_among_picks": 1,
+    "median_release_year": 2021.0,
+    "picks": 25,
+    "share_before_2020": 0.48
+   },
+   "ranking": {
+    "all_modes": {
+     "auc_connection": {
+      "auc": 0.6399176954732511,
+      "ci95": [
+       0.4982549857549858,
+       0.7621201329534663
+      ],
+      "n_neg": 351,
+      "n_pos": 9
+     },
+     "auc_scene": {
+      "auc": 0.7738095238095238,
+      "ci95": [
+       0.6825198412698413,
+       0.8623928571428571
+      ],
+      "n_neg": 350,
+      "n_pos": 9
+     },
+     "auc_sound": {
+      "auc": 0.5753402975625198,
+      "ci95": [
+       0.368463121240899,
+       0.7548710034821146
+      ],
+      "n_neg": 351,
+      "n_pos": 9
+     },
+     "auc_total": {
+      "auc": 0.7549857549857549,
+      "ci95": [
+       0.5817861665083887,
+       0.8806900918012028
+      ],
+      "n_neg": 351,
+      "n_pos": 9
+     },
+     "hit_at_25": {
+      "expected_by_chance": 0.62,
+      "hits": 2,
+      "k": 25
+     }
+    },
+    "new_only": {
+     "auc_connection": {
+      "auc": 0.5073529411764706,
+      "ci95": [
+       0.36764705882352944,
+       0.6555672268907562
+      ],
+      "n_neg": 238,
+      "n_pos": 2
+     },
+     "auc_scene": {
+      "auc": 0.8438818565400844,
+      "ci95": [
+       0.6624472573839663,
+       0.9957805907172996
+      ],
+      "n_neg": 237,
+      "n_pos": 2
+     },
+     "auc_sound": {
+      "auc": 0.3403361344537815,
+      "ci95": [
+       0.046218487394957986,
+       0.6576155462184874
+      ],
+      "n_neg": 238,
+      "n_pos": 2
+     },
+     "auc_total": {
+      "auc": 0.6039915966386554,
+      "ci95": [
+       0.21008403361344538,
+       0.9789915966386554
+      ],
+      "n_neg": 238,
+      "n_pos": 2
+     },
+     "hit_at_25": {
+      "expected_by_chance": 0.21,
+      "hits": 1,
+      "k": 25
+     }
+    }
+   },
+   "recall": {
+    "by_mode_hop": {
+     "known/hop1": 15,
+     "new/hop1": 2,
+     "new/hop2": 1
+    },
+    "holdout_artists": 42,
+    "holdout_artists_in_pool": 27,
+    "holdout_artists_new_in_pool": 6,
+    "holdout_artists_new_to_reference": 15,
+    "holdout_songs": 102,
+    "in_pool": 18,
+    "in_pool_measured": 9,
+    "in_pool_share": 0.1765,
+    "in_pool_unmeasured": 9,
+    "matched_by_isrc": 17,
+    "matched_by_name_only": 1
+   }
+  }
+ }
+}
