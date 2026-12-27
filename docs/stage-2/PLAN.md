@@ -157,3 +157,4 @@ Severity / confidence in brackets. None of these are fixed unless stated.
 | QA-3 | `artist_genres.OUTAGE` includes `ValueError`, so a programming error inside the MusicBrainz call would be reported as an outage. [low / medium] | QA agent |
 | QA-4 | numba is not pinned in requirements.txt; a fresh install already differs from the dev venv (0.68.1 vs 0.68.0). [low / high] | QA agent |
 | QA-5 | No test or CI step covers the Vite dev proxy. [info] | QA agent |
+| N-17 | Empty `data/work` and `data/uploads` folders appeared at 02:24 on 26 Dec, during the first baseline test run (Stage 1 code), despite FREQUENCY_DATA_DIR; something creates them at import. No files in them, so the "byte-identical files" guarantee holds. Cause not traced. [low / medium] | orchestrator |
