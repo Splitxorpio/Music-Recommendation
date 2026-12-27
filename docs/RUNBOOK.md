@@ -73,6 +73,11 @@ Stopping a worker is always safe:
   * If rejections keep climbing, the provider's limit may have changed. Re-measure it before touching
     `quota_buckets`.
   * Never raise `capacity` above what the provider allows.
+* **ReccoBeats answering 200 with unusable data** (empty, missing traits, out of range): the answer is rejected and
+  never stored; the job retries. Five rejections within two minutes pause the service for a minute
+  (`invalid_responses` / `breaker_trips` in the run report). If estimates were stored badly before this check
+  existed, `cli remeasure --dry-run` lists them; `cli remeasure [--since YYYY-MM-DD]` retires them (kept as history)
+  and queues the songs again (one ReccoBeats analysis each).
 * **Deezer quota error (code 4)**: handled as a short block for everyone.
 * **Extended outage**: stop the workers; nothing is lost. Start them again later.
 * **Never** work around a limit with extra IPs, accounts or keys.

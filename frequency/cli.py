@@ -10,6 +10,7 @@
   quota                           provider allowances: bookings, blocks, rejections
   stats [--hours 1]               throughput, failures, run times, provider pauses, cache and measurement coverage
   jobs retry ID | jobs cancel ID  put a failed job back in the queue / cancel one
+  remeasure [--since DATE] [--dry-run]    find stored clip estimates with missing/invalid values, retire them, re-queue the songs
   calibration list                versions and their status
   calibration collect [--n 80]    queue comparison pairs (costs one ReccoBeats analysis each)
   calibration fit [--notes TEXT]  fit a candidate version from the stored pairs
@@ -18,6 +19,7 @@
   calibration rollback            re-activate the previously active version
 """
 import argparse
+import datetime
 import getpass
 import json
 import os
@@ -155,6 +157,28 @@ def cmd_jobs(a):
         print("requeued" if cur.fetchone() else "not failed/cancelled (nothing done)")
 
 
+def cmd_remeasure(a):
+    """Clip estimates stored before provider answers were validated may be {} or partial; they count as
+    'measured' forever, so the song is never analysed again. Retire them (kept as history) and queue the songs."""
+    import enrich_audio
+    from .services import measure
+    with db.system() as cur:
+        cur.execute("SELECT id, track_id, values FROM track_measurements WHERE kind = 'clip_estimate' "
+                    "AND superseded_at IS NULL AND measured_at >= %s ORDER BY id", (a.since or "-infinity",))
+        bad = [(r["id"], r["track_id"], enrich_audio.validate_traits(r["values"])) for r in cur.fetchall()]
+        bad = [b for b in bad if b[2]]
+        print(f"{len(bad)} clip estimate(s) with missing or invalid values" + (f" since {a.since}" if a.since else ""))
+        for mid, tid, problems in bad[:20]:
+            print(f"  measurement {mid} (track {tid}): {'; '.join(problems[:3])}")
+        if a.dry_run or not bad:
+            return
+        cur.execute("UPDATE track_measurements SET superseded_at = now(), flags = flags || ARRAY['rejected_invalid'] "
+                    "WHERE id = ANY(%s)", ([b[0] for b in bad],))
+    r = measure.request_measurements([b[1] for b in bad], None)
+    print(f"retired {len(bad)}; queued {r['enqueued']} re-measure job(s) ({r['already_queued']} already queued). "
+          "Workers will analyse them (one ReccoBeats analysis each).")
+
+
 def cmd_calibration(a):
     from . import calibration
     from .services import calibration_pairs
@@ -210,6 +234,10 @@ def main():
     p = sub.add_parser("stats")
     p.add_argument("--hours", type=float, default=1)
     p.set_defaults(fn=cmd_stats)
+    p = sub.add_parser("remeasure")
+    p.add_argument("--since", type=datetime.date.fromisoformat, help="only estimates measured on/after this date (YYYY-MM-DD)")
+    p.add_argument("--dry-run", action="store_true", help="list them, change nothing")
+    p.set_defaults(fn=cmd_remeasure)
     p = sub.add_parser("jobs")
     p.add_argument("action", choices=["retry", "cancel"])
     p.add_argument("id", type=int)

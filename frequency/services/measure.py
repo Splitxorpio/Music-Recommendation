@@ -201,10 +201,13 @@ def run_measure_track(job) -> dict:
         out["bass"] = True
     if need_est:
         raw = enrich_audio.analyse_clip(path)
-        if not raw:
-            raise RuntimeError("ReccoBeats couldn't analyse the clip")
+        if not raw:     # no answer, or one that failed validation (analyse_clip never returns an unusable one)
+            raise RuntimeError("ReccoBeats gave no usable analysis of the clip")
         net.analysed("shared", t)
         values = {x: raw[x] for x in FEATURE_KEYS if raw.get(x) is not None}
+        bad = enrich_audio.validate_traits(values)      # last gate before the shared catalogue: never store {} or a partial
+        if bad:
+            raise RuntimeError(f"unusable analysis, not stored: {'; '.join(bad[:3])}")
         with db.system() as cur:
             cal = calibration.active(cur)
             calibrated, flags, conf = calibration.apply(values, src, cal)

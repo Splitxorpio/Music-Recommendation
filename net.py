@@ -49,6 +49,9 @@ SERVICES = {
 LONG_PAUSE = 120          # a Retry-After longer than this stops the caller instead of sleeping
 BREAKER_FAILS = 8         # consecutive failures before a service is given a breather
 BREAKER_COOLDOWN = 20
+INVALID_TRIP = 5          # answers that came back "OK" but unusable, inside INVALID_WINDOW seconds, trip the breaker
+INVALID_WINDOW = 120
+INVALID_COOLDOWN = 60
 
 
 class ServicePaused(Exception):
@@ -74,6 +77,7 @@ class _Service:
         self.lock = threading.Lock()
         self.next_at = 0.0
         self.fail_streak, self.closed_until = 0, 0.0
+        self.invalid = deque()                         # monotonic times of recent unusable answers
         self.session = requests.Session()
         adapter = HTTPAdapter(pool_connections=2, pool_maxsize=concurrency + 2, max_retries=0)
         self.session.mount("https://", adapter)
@@ -209,7 +213,7 @@ def install_scheduler(scheduler):
 # ------------------------------------------------------------------ metrics
 _mlock = threading.Lock()
 _stats = defaultdict(lambda: {"requests": 0, "ok": 0, "errors": 0, "retries": 0, "rate_limited": 0,
-                              "breaker_trips": 0, "bytes": 0, "retry_after_max": 0, "status": {}, "latency": [],
+                              "breaker_trips": 0, "invalid_responses": 0, "bytes": 0, "retry_after_max": 0, "status": {}, "latency": [],
                               "ops": defaultdict(lambda: {"requests": 0, "status": {}})})
 
 
@@ -394,6 +398,26 @@ def request(service, method, url, retries=4, **kw):
     if last_err is None:                              # ran out of attempts on 429s
         return r
     raise last_err
+
+
+def invalid_response(service):
+    """The service answered 200 but the data failed validation. A few are noise; INVALID_TRIP of them inside
+    INVALID_WINDOW seconds mean the provider changed or broke, so the same breaker as for failures opens and
+    stops us spending quota on answers we'd throw away."""
+    sv = _services[service]
+    now = time.monotonic()
+    _bump(service, "invalid_responses")
+    with sv.lock:
+        sv.invalid.append(now)
+        while sv.invalid and now - sv.invalid[0] > INVALID_WINDOW:
+            sv.invalid.popleft()
+        tripped = len(sv.invalid) >= INVALID_TRIP
+        if tripped:
+            sv.invalid.clear()
+            sv.closed_until = max(sv.closed_until, now + INVALID_COOLDOWN)
+    if tripped:
+        _bump(service, "breaker_trips")
+    return tripped
 
 
 def hold_off(service, seconds):

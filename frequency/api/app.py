@@ -26,6 +26,7 @@ import requests
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from .. import accounts, connections, db, jobs, settings, userdata
 from ..sources import SourceError, lastfm, spotify
@@ -150,6 +151,10 @@ def create_app(serve_frontend: bool = True) -> FastAPI:
         limit = settings.get().upload_max_bytes + 1024 * 1024          # file plus form overhead
         if request.method in UNSAFE and int(request.headers.get("content-length") or 0) > limit:
             resp = JSONResponse({"error": f"That upload is larger than {limit // (1024 * 1024)} MB."}, status_code=413)
+        elif request.method in UNSAFE and "chunked" in request.headers.get("transfer-encoding", "").lower():
+            # No Content-Length to check, so the size can't be refused up front and the whole body would be spooled
+            # to disk first. Browsers always send a length for form uploads; only a hand-made client streams.
+            resp = JSONResponse({"error": "Send the upload with a Content-Length (chunked bodies aren't accepted)."}, status_code=411)
         else:                                                          # refused before the body is read, not after
             resp = await call_next(request)
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -303,15 +308,16 @@ def create_app(serve_frontend: bool = True) -> FastAPI:
     # ── uploads and runs ──
     @app.post(f"{v1}/uploads/history", response_model=M.RunStarted, status_code=202)
     async def upload_history(file: UploadFile = File(...), ctx: Ctx = Depends(auth_write)):
+        live = await run_in_threadpool(runs.latest, ctx.uid)         # cheapest refusal first, before reading the body
+        if live and live["status"] in jobs.LIVE:
+            raise HTTPException(409, "A run is already in progress; upload again when it's finished.")
         limit = settings.get().upload_max_bytes
         data = await file.read(limit + 1)
         if len(data) > limit:
             raise HTTPException(413, f"That file is larger than {limit // (1024 * 1024)} MB.")
         from ..sources import history_upload
-        history_upload.parse([(file.filename or "upload.json", data)])     # reject bad files now, not in the worker
-        live = runs.latest(ctx.uid)
-        if live and live["status"] in jobs.LIVE:
-            raise HTTPException(409, "A run is already in progress; upload again when it's finished.")
+        # Unzipping and parsing is CPU and memory heavy: off the event loop, so other requests keep being served.
+        await run_in_threadpool(history_upload.parse, [(file.filename or "upload.json", data)])   # reject bad files now, not in the worker
         path = library.save_upload(ctx.uid, file.filename or "upload.json", data)
         with db.as_user(ctx.uid) as cur:
             connections.save(cur, ctx.uid, "history_upload", display_name=file.filename)

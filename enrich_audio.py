@@ -17,6 +17,7 @@ Writes:
 Resumable: every step skips work already in the cache files.
 """
 import json
+import math
 import os
 import re
 import subprocess
@@ -266,11 +267,50 @@ def bass_from_clip(clip):
         wav.unlink(missing_ok=True)
 
 
+# What a ReccoBeats clip analysis must contain: every trait, a real number, inside the documented range.
+# Ranges are deliberately a little wider than the official ones (loudness is -60..0 dB in practice, tempo 0..250 per
+# the API docs) so a legitimate answer is never refused; the point is to catch a changed or broken answer.
+TRAIT_RANGES = {"acousticness": (0.0, 1.0), "danceability": (0.0, 1.0), "energy": (0.0, 1.0),
+                "instrumentalness": (0.0, 1.0), "liveness": (0.0, 1.0), "speechiness": (0.0, 1.0),
+                "valence": (0.0, 1.0), "loudness": (-60.0, 5.0), "tempo": (0.0, 250.0)}
+
+
+def validate_traits(values):
+    """Why a set of trait values can't be used: a list of problems, empty when it's fine."""
+    if not isinstance(values, dict):
+        return [f"not an object ({type(values).__name__})"]
+    problems = []
+    for k, (lo, hi) in TRAIT_RANGES.items():
+        v = values.get(k)
+        if v is None:
+            problems.append(f"{k} missing")
+        elif isinstance(v, bool) or not isinstance(v, (int, float)):
+            problems.append(f"{k} is not a number ({type(v).__name__})")
+        elif not math.isfinite(v):
+            problems.append(f"{k} is not finite")
+        elif not lo <= v <= hi:
+            problems.append(f"{k}={v} outside {lo}..{hi}")
+    return problems
+
+
 def analyse_clip(clip):
-    """ReccoBeats measures the clip (upload + analysis, ~2 s). None if it couldn't."""
+    """ReccoBeats measures the clip (upload + analysis, ~2 s). None if it couldn't, or if the answer fails
+    validation (an unusable answer is never returned, so nothing downstream can store it; a burst of them
+    pauses the service via net.invalid_response)."""
     mime = "audio/mpeg" if clip.suffix == ".mp3" else "audio/mp4"
     r = net.post("reccobeats_upload", ANALYSE, files={"audioFile": (clip.name, clip.read_bytes(), mime)})
-    return r.json() if r.status_code == 200 else None
+    if r.status_code != 200:
+        return None
+    try:
+        raw = r.json()
+    except ValueError:
+        raw = None
+    problems = validate_traits(raw)
+    if problems:
+        print(f"  [reccobeats] rejected the analysis of {clip.name}: {'; '.join(problems[:3])}", flush=True)
+        net.invalid_response("reccobeats_upload")
+        return None
+    return raw
 
 
 def bass_measures(wav):
