@@ -5,7 +5,7 @@ import re
 import threading
 from collections import OrderedDict
 
-from .. import catalog, db, userdata
+from .. import db, userdata
 from . import genres
 from .pipeline import _attach_measurements, build_enriched
 

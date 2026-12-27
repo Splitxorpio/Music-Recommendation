@@ -128,7 +128,7 @@ def pool_of(candidates):
 
 def _score(ref, hold, pool, data):
     import taste_profile
-    from recommend import score_all, total
+    from recommend import score_all
     import contextlib, io
     with contextlib.redirect_stdout(io.StringIO()):
         profile = taste_profile.build_profile(ref, data["artist_genres"], data["calibration"])

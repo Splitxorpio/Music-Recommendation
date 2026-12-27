@@ -4,14 +4,11 @@ Covers: every measured candidate, each sub-taste's example songs, and the most-p
 Photos: top artists overall and per sub-taste.
 Writes cache/artwork.json: {"tracks": {id: {"cover", "cover_m", "album"}}, "artists": {name: url}}.
 """
-import json
-from pathlib import Path
 
 import progress as P
 from candidates import deezer_artist, dz, fan, library, save, save_dz
 from taste_profile import load
 
-from config import CACHE
 LIBRARY_TOP = 60
 
 

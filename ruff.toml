@@ -1,0 +1,29 @@
+# Static analysis for the Python code (Stage 2 finding #9). The rule set is deliberately small:
+#   F   pyflakes: undefined names, unused imports and variables
+#   E9  syntax errors and I/O errors
+#   B   flake8-bugbear: likely bugs
+# Run it with:  ruff check .      (CI runs exactly this; see docs/stage-2/QA.md)
+target-version = "py312"
+extend-exclude = ["frontend", "dashboard"]
+
+[lint]
+select = ["F", "E9", "B"]
+
+[lint.flake8-bugbear]
+# FastAPI's dependency injection is written as `x = Depends(fn)` in a default value, which is what B008 flags.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.Cookie",
+                          "fastapi.File", "fastapi.Form", "fastapi.Body", "fastapi.Path"]
+
+[lint.per-file-ignores]
+# B905 (zip without strict=): adding strict=True would make these zips raise on a length mismatch where they
+# now truncate quietly. That changes behaviour, so these call sites are left as they are.
+"candidates.py" = ["B905", "F401"]    # F401: TEMPORARY, `re` and `requests` unused; remove this entry once the genre-path branch has merged and they are deleted
+"artwork.py" = ["B905"]
+"net.py" = ["B905"]
+"recommend.py" = ["B905"]
+"taste_profile.py" = ["B905"]
+"tests/test_quota.py" = ["B905"]
+
+# TEMPORARY: the genre-path files were being edited on another branch while this file was written, so their
+# violations were not fixed here. Delete this entry after that branch has merged and the loop variable is renamed.
+"frequency/services/genres.py" = ["B007"]

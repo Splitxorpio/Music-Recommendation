@@ -12,7 +12,6 @@ docs/CAPACITY.md):
 import argparse
 import json
 import os
-import statistics
 import subprocess
 import sys
 import threading
@@ -29,7 +28,7 @@ if not TEST_URL or "test" not in TEST_URL.rsplit("/", 1)[-1]:
 os.environ["DATABASE_URL"] = TEST_URL
 os.environ.setdefault("FREQUENCY_N_INIT", "20")
 
-from frequency import db, jobs  # noqa: E402
+from frequency import db  # noqa: E402
 
 CHILD = """
 import os, sys, time, json

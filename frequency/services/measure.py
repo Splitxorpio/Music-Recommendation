@@ -42,7 +42,7 @@ def official(track_ids, progress=lambda n, total: None) -> dict[int, dict]:
         have = catalog.current_measurements(cur, track_ids)
     keys = {t: _lookup_key(ids.get(t, {})) for t in track_ids}
     answers, todo = {}, []
-    for t, k in keys.items():
+    for _t, k in keys.items():
         if not k:
             continue
         rec = provider_cache.get("reccobeats_features", k)

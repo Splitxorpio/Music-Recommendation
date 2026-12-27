@@ -32,7 +32,7 @@ def seed_analysis(uid, artist_range, seed=1):
     profile["keys"] = keys
     cands = {}
     with db.system() as cur:
-        for k, t in enumerate(x for x in cat.tracks.values() if x["artist"] - 1000 not in artist_range):
+        for _k, t in enumerate(x for x in cat.tracks.values() if x["artist"] - 1000 not in artist_range):
             a = cat.artists[t["artist"]]
             tid = catalog.resolve_track(cur, t["title"], [a["name"]], ids={"deezer": t["dz"]}, isrc=t["isrc"], source="seed")
             catalog.record_measurement(cur, tid, "official", "reccobeats", t["features"], confidence="official")

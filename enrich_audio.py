@@ -22,9 +22,7 @@ import os
 import re
 import subprocess
 import threading
-import time
 from difflib import SequenceMatcher
-from pathlib import Path
 
 from concurrent.futures import ThreadPoolExecutor
 

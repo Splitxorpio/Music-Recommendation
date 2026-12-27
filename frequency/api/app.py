@@ -19,7 +19,6 @@ import hmac
 import logging
 import secrets
 import time
-from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
@@ -401,8 +400,8 @@ def create_app(serve_frontend: bool = True) -> FastAPI:
                 tmp = f.with_suffix(".part")
                 tmp.write_bytes(r.content)
                 tmp.replace(f)
-            except Exception:
-                raise HTTPException(502, "image fetch failed")
+            except Exception as err:
+                raise HTTPException(502, "image fetch failed") from err
         return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
     if serve_frontend and (DIST / "index.html").exists():

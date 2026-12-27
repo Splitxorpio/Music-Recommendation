@@ -69,7 +69,7 @@ def parse(files: list[tuple[str, bytes]]) -> list[dict]:
     """[{title, artist, spotify_id|None, at, ms}] for every music play, from any mix of supported files."""
     plays = []
     for fname, data in files:
-        for name, raw in _json_members(data, fname):
+        for _name, raw in _json_members(data, fname):
             if raw.count(b"{") * MIN_BYTES_PER_OBJECT > len(raw):      # checked before json.loads builds the objects
                 raise SourceError("That file doesn't look like listening history from Spotify.")
             try:
