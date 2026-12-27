@@ -202,3 +202,12 @@ def test_the_dig_asks_again_after_a_pause_for_the_missing_genres_only(tmp_path, 
     # one try only: no second round, whatever was lost
     _work_with_pool(tmp_path / "w2", n_artists=20, missing=3)
     assert len(sp.dig(tmp_path / "w2", tries=1, sleep=slept.append)) == 1
+
+
+def test_a_full_dig_removes_nothing(work_env):
+    real, work = work_env
+    enriched = make_real_cache(real)
+    prep = sp.prepare(real, work, "none")
+    assert prep["chosen_ids"] == [] and prep["reference_songs"] == len(enriched)
+    assert set(json.loads((work / "enriched.json").read_text())) == set(enriched)
+    assert set(json.loads((work / "tracks.json").read_text())) == set(enriched)

@@ -240,3 +240,15 @@ def test_compare_flag_prints_the_overlap_of_two_pools(tmp_path, monkeypatch, cap
     out = capsys.readouterr().out
     assert "Two digs of the same holdout" in out and "candidate songs in both" in out and "default top 25 in both" in out
     assert "(100% of the smaller set)" in out                       # identical pools overlap fully
+
+
+def test_a_full_pool_reports_only_the_product_numbers(tmp_path, monkeypatch):
+    cache, pdir, lib, pool = build(tmp_path, monkeypatch)
+    prov = json.loads((pdir / "pool_provenance.json").read_text())
+    prov |= {"holdout_rule": "none", "holdout_chosen": 0, "holdout_ids_digest": ev.ids_digest(set())}
+    (pdir / "pool_provenance.json").write_text(json.dumps(prov))
+    rep = ev.run_pool(cache, pdir, reps=10)
+    assert rep["recall"] is None and rep["ranking"] is None and rep["product_top25"]["picks"] == 25
+    text = ev.render_pool(rep)
+    assert "FULL pool" in text and "median release year" in text
+    assert set(ev.compare_pools(rep, rep)) == {"top25 median year", "top25 share <2020"}
