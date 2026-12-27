@@ -2,6 +2,8 @@
 
 Branch `stage-2` (from `stage-1-foundation` @ 0e3637e), 26 Dec 2026. Plan and live registry: [PLAN.md](PLAN.md). Evidence for the algorithm work: [ALGORITHM.md](ALGORITHM.md). How to run every check: [QA.md](QA.md). Read this before starting Stage 3.
 
+> **Status note (27 Dec 2026):** sections A to F are the report as written at the end of Stage 2 (207 tests, 47 files, 29 commits). Three follow-up steps were done afterwards and are in **section G**; the branch now has 236 tests, 53 files changed and 45 commits on top of Stage 1. Where F's "suggested order" and D's #7a row differ from G, G is current.
+
 Nothing is pushed or merged to `main`; `stage-1-foundation` is also still unmerged. The checkout is on `stage-2`.
 
 ## A. Implementation summary
@@ -79,7 +81,7 @@ All run by the orchestrator on the integrated code unless noted.
 
 | Item | Why | Needs |
 |---|---|---|
-| #7a deeper pool | acceptance not met (top 25 unchanged within noise) | a re-run with MusicBrainz working and a frozen snapshot (P2 #15), or an owner decision to ship it for the newer pool alone |
+| #7a deeper pool | acceptance not met (top 25 unchanged within noise) | **Re-run done (section G): not shipped.** Code on branch `stage3-pool`; reopen only on an owner decision |
 | #7b Last.fm / ListenBrainz | no key; new provider | owner reads terms (ADR-001) and supplies a key |
 | #6 play counts, heard set | owner chose the Spotify API | an extended-history export, if ever |
 | #12 feedback | new feature | owner approval |
@@ -112,7 +114,7 @@ Full table with evidence in [PLAN.md](PLAN.md) section 7 and 8. Summary:
 
 **Needs hardening:** the e2e kill-takeover test (N-5); `ValueError` swallowed as an outage in `artist_genres.OUTAGE` (QA-3); Deezer and ReccoBeats failure paths (N-15); unpinned numba (QA-4); the first real GitHub run of the workflow; the Vite dev flow needs `FREQUENCY_ALLOWED_ORIGINS` set to start a re-dig.
 
-**Suggested order:** (1) P2 #15 frozen snapshot, so scene/connection and #7a can finally be judged; (2) re-run the #7a evidence with MusicBrainz healthy; (3) N-13 pre-score and budget for recent songs; (4) #13 worlds null test; (5) CI first run and fixes; (6) owner decisions on #12, #18 and #7b.
+**Suggested order (steps 1 to 3 done, see G; remaining):** (4) pool recall, the real bottleneck (N-26); (4b) #13 worlds null test; (5) CI first run and fixes; (6) owner decisions on #12, #18 and #7b.
 
 **Rules carried forward:** run `python tools/evaluate.py --check` before and after any scoring change and keep a change only if the intervals move the right way; use `grep 'frequency.worker'` for leftovers; give each parallel agent its own test database.
 
