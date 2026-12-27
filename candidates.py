@@ -492,13 +492,13 @@ def choose(cands, scored, variant=None, today=None):
     return chosen
 
 
-def stage2(cands, profile):
+def stage2(cands, profile, today=None):
     official_features(cands)
     save_candidates(cands)
 
     # Pre-score with what we know so far, then fully measure the best of each mode.
     scored = {c["id"]: c for c in score_all(cands, profile)}
-    chosen = choose(cands, scored)
+    chosen = choose(cands, scored, today=today)
 
     global _measured
     _measured = load("song_measurements.json", {})
