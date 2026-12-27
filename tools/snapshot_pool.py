@@ -135,8 +135,8 @@ def top_up_genres(work):
 
 
 def dig(work, phases=None, tries=1, pause_s=90, sleep=time.sleep):
-    """The real dig (candidates.main), with Spotify made unreachable first. If MusicBrainz then left more than
-    MAX_DEGRADED of the measured artists without genres, wait and ask it again for just those artists (up to
+    """The real dig (candidates.main), with Spotify made unreachable first. If MusicBrainz then left any
+    measured artist without genres, wait and ask it again for just those artists (up to
     `tries` rounds in all). Each round's request counts are appended to `phases` (and work/snapshot_phases.json)."""
     import artist_genres
     import net
@@ -163,7 +163,7 @@ def dig(work, phases=None, tries=1, pause_s=90, sleep=time.sleep):
                        "wall_s": round(time.time() - t0, 1), "genres_lost_after": d["lost"], "artists": d["artists"]})
         before = now
         (work / "snapshot_phases.json").write_text(json.dumps(phases, indent=1))
-        if d["ratio"] <= MAX_DEGRADED or attempt == tries:
+        if d["lost"] == 0 or attempt == tries:               # any artist left out is asked again, not only more than 5%
             break
         print(f"[snapshot] MusicBrainz left {d['lost']}/{d['artists']} artists without genres; "
               f"waiting {pause_s} s, then asking again for those")
