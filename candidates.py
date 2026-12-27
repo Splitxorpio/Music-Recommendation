@@ -62,7 +62,7 @@ LINK_WEIGHT = {"radio": 0.6, "musicbrainz": 0.8, "reccobeats": 0.3}
 # Bump when a change makes a dig from the same inputs find different candidates, links or measurements (the
 # constants above, the sources gather() uses, how links are weighted, which songs stage2 measures). Stamped into
 # cache/candidates_meta.json; the rule is in docs/EVALUATION.md.
-GEN_VERSION = 1
+GEN_VERSION = 2
 
 
 def load(name, default):
