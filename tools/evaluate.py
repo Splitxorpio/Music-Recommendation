@@ -391,9 +391,11 @@ def ranking_numbers(scored, matched, reps):
     return out
 
 
-def product_numbers(scored, profile, matched):
+def product_numbers(scored, profile, matched, detail=None):
     from recommend import rank
     top = rank(scored, profile, n=K)
+    if detail is not None:
+        detail["top25_isrc"] = {c["isrc"] for c in top}
     years = [int(c["release_date"][:4]) for c in top if c.get("release_date")]
     return {"picks": len(top), "distinct_artists": len({c["artist"] for c in top}),
             "median_release_year": float(np.median(years)) if years else None,
@@ -416,8 +418,9 @@ def _clip_view(cache, clips):
     return view
 
 
-def run_pool(cache, pool_dir, reps=1000):
-    """The pool report (numbers only) for one frozen pool, against the library in `cache` (read only)."""
+def run_pool(cache, pool_dir, reps=1000, detail=None):
+    """The pool report (numbers only) for one frozen pool, against the library in `cache` (read only).
+    `detail`, if a dict, receives the song-level sets that --compare-pool needs (never written to a baseline)."""
     import shutil
     sys.path.insert(0, str(ROOT))
     import recommend
@@ -447,7 +450,10 @@ def run_pool(cache, pool_dir, reps=1000):
                                                 "n_candidates", "n_measured", "holdout_chosen", "reference_songs")},
               "recall": recall_numbers(ref, hold, cands, matched),
               "ranking": ranking_numbers(scored, matched, reps),
-              "product_top25": product_numbers(scored, pool["profile"], matched)}
+              "product_top25": product_numbers(scored, pool["profile"], matched, detail)}
+    if detail is not None:
+        detail["isrc"] = {c["isrc"] for c in cands.values() if c.get("isrc")}
+        detail["measured_isrc"] = {c["isrc"] for c in cands.values() if c.get("measured") and c.get("isrc")}
     report["pool"]["scoring_version_now"] = recommend.SCORING_VERSION
     return report
 
@@ -499,16 +505,27 @@ def compare_pools(a, b):
             for k in pa}
 
 
+def overlap(a, b):
+    """How much two sets of songs have in common: (shared, share of the smaller set)."""
+    shared = len(a & b)
+    return shared, round(shared / max(1, min(len(a), len(b))), 3)
+
+
 def _main_pool(a):
-    rep = run_pool(a.cache, a.pool_dir, a.reps)
+    detail = {}
+    rep = run_pool(a.cache, a.pool_dir, a.reps, detail)
     print(render_pool(rep))
     name = a.pool_name or rep["holdout"]
     saved = json.loads(a.pool_out.read_text()) if a.pool_out.exists() else {}
     if a.compare_pool:
-        other = run_pool(a.cache, a.compare_pool, a.reps)
-        print("\nTwo digs of the same holdout, side by side:")
+        other_detail = {}
+        other = run_pool(a.cache, a.compare_pool, a.reps, other_detail)
+        print("\nTwo digs of the same holdout (a = --pool-dir, b = --compare-pool):")
         for k, v in compare_pools(rep, other).items():
             print(f"  {k:28} {v['a']!s:>10} {v['b']!s:>10}   |diff| {v['abs_diff']}")
+        for label, key_ in (("candidate songs", "isrc"), ("measured songs", "measured_isrc"), ("default top 25", "top25_isrc")):
+            shared, share = overlap(detail[key_], other_detail[key_])
+            print(f"  {label + ' in both':28} {shared:>10} ({share:.0%} of the smaller set)")
     if a.check_pool:
         old = saved.get("pools", {}).get(name)
         drift = None if old is None else [k for k in rep if k != "pool" and rep[k] != old.get(k)] + \

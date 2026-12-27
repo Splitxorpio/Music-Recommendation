@@ -221,3 +221,22 @@ def test_without_pool_dir_the_default_run_is_the_old_one(monkeypatch, tmp_path):
     ev.main()
     assert "run" in called and "pool" not in called
     assert json.loads((tmp_path / "o.json").read_text()) == {"holdouts": [], "x": 1}
+
+
+def test_overlap_of_two_song_sets():
+    assert ev.overlap({"a", "b", "c"}, {"b", "c", "d", "e"}) == (2, 0.667)
+    assert ev.overlap(set(), {"x"}) == (0, 0.0)
+
+
+def test_compare_flag_prints_the_overlap_of_two_pools(tmp_path, monkeypatch, capsys):
+    cache, pdir, _, pool = build(tmp_path, monkeypatch)
+    other = tmp_path / "pool2"
+    other.mkdir()
+    for f in ev.POOL_FILES:
+        (other / f).write_text((pdir / f).read_text())
+    a = args(cache, pdir, tmp_path / "o.json")
+    a.compare_pool = other
+    ev._main_pool(a)
+    out = capsys.readouterr().out
+    assert "Two digs of the same holdout" in out and "candidate songs in both" in out and "default top 25 in both" in out
+    assert "(100% of the smaller set)" in out                       # identical pools overlap fully
