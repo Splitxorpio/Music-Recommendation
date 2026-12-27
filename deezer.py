@@ -7,7 +7,7 @@ unchanged after a day; artist radio random on every call):
   track/{id}, track/isrc:*      30 days   song facts (preview links inside expire; checked separately)
   artist/{id}                   30 days   artist facts and photo
   artist/{id}/related, search   7 days
-  artist/{id}/top, /radio, /albums   1 day
+  artist/{id}/top, /radio       1 day
   "not found" answers           1 day     (may appear later)
 
 Identical requests already in flight are shared (net.once), so concurrent stages never ask twice.
@@ -40,7 +40,7 @@ def install_backend(backend):
 def ttl(key, value):
     if value is None:
         return DAY
-    if re.match(r"artist/\d+/(top|radio|albums)", key):
+    if re.match(r"artist/\d+/(top|radio)", key):
         return DAY
     if re.match(r"artist/\d+/related", key) or key.startswith("search/"):
         return 7 * DAY

@@ -43,15 +43,7 @@ RECCO = "https://api.reccobeats.com/v1"
 N_SEEDS = 25            # top artists to branch out from
 RELATED_PER_SEED = 15
 RADIO_PER_SEED = 25
-# Songs taken from each new artist (3 in all, as before): one hit, the best song of their newest release(s),
-# and one less-played song. Before Stage 2 this was just the three biggest hits, which skews the pool old.
-HITS_PER_NEW_ARTIST = 1
-RECENT_PER_NEW_ARTIST = 1
-DEEP_PER_NEW_ARTIST = 1
-TOP_PER_NEW_ARTIST = HITS_PER_NEW_ARTIST + RECENT_PER_NEW_ARTIST + DEEP_PER_NEW_ARTIST
-TOP_LIST = 50           # how deep into an artist's popularity list to look for less-played songs
-DEEP_AFTER = 3          # a "less-played" song is one beyond the artist's biggest three
-NEWEST_RELEASES = 2     # newest albums/singles/EPs checked for a recent song
+TOP_PER_NEW_ARTIST = 3
 KNOWN_TOP = 15          # songs checked per seed for "unheard songs from artists you know"
 FAR_FROM = 30           # strongest close artists to branch out from again
 FAR_RELATED = 10
@@ -119,60 +111,6 @@ def deezer_artist(name, isrcs):
     return max(hits, key=lambda a: a.get("nb_fan", 0)) if hits else None
 
 
-def select_songs(top, releases, tracks_of, artist_id=None):
-    """Which of a new artist's songs to audition: (song, role) pairs, role = hit / recent / deep.
-    top: their songs by popularity (best first); releases: their albums, singles and EPs (any order);
-    tracks_of(release) -> that release's songs, or None. Pure apart from the tracks_of calls, so it can be tested
-    with canned data. artist_id: a recent song must be credited to this artist (release lists include guest
-    appearances). Never returns the same song (by title) twice, and always fills up to TOP_PER_NEW_ARTIST
-    from the popularity list when a role has nothing to offer."""
-    chosen, titles = [], set()
-
-    def take(song, role, album=None):
-        t = norm(song.get("title", ""))
-        if not song.get("id") or t in titles:
-            return False
-        titles.add(t)
-        chosen.append(({**song, "album": song.get("album") or album} if album else song, role))
-        return True
-
-    top = [s for s in top or [] if s.get("id")]
-    for s in top[:HITS_PER_NEW_ARTIST]:
-        take(s, "hit")
-    dated = sorted((r for r in releases or [] if r.get("release_date") and r.get("record_type") in (None, "album", "single", "ep")),
-                   key=lambda r: r["release_date"], reverse=True)
-    got = 0
-    for rel in dated[:NEWEST_RELEASES]:
-        if got >= RECENT_PER_NEW_ARTIST:
-            break
-        songs = sorted((s for s in (tracks_of(rel) or [])
-                        if artist_id is None or (s.get("artist") or {}).get("id") in (None, artist_id)),
-                       key=lambda s: -(s.get("rank") or 0))
-        for s in songs:
-            if take(s, "recent", rel):
-                got += 1
-                break
-    got = 0
-    newest = {r["id"] for r in dated[:NEWEST_RELEASES]}
-    for s in top[DEEP_AFTER:]:
-        if got >= DEEP_PER_NEW_ARTIST:
-            break
-        if (s.get("album") or {}).get("id") not in newest and take(s, "deep"):
-            got += 1
-    for s in top:                                   # fill up from the biggest songs
-        if len(chosen) >= TOP_PER_NEW_ARTIST:
-            break
-        take(s, "hit")
-    return chosen
-
-
-def new_artist_songs(a_id):
-    """Deezer lookups for select_songs: popularity list, releases, and the song list of a recent release."""
-    top = (dz(f"artist/{a_id}/top", limit=TOP_LIST) or {}).get("data", [])
-    releases = (dz(f"artist/{a_id}/albums", limit=100) or {}).get("data", [])
-    return select_songs(top, releases, lambda rel: (dz(f"album/{rel['id']}/tracks", limit=100) or {}).get("data", []), a_id)
-
-
 # ---------- stage 1: gather ----------
 
 def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None, rel_cache=None, recco_cache=None):
@@ -185,7 +123,7 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
     cand = {}                           # candidate id -> record
     track_links = defaultdict(list)     # candidate id -> extra track-level links
 
-    def add_track(t, mode, hop, link=None, role=None):
+    def add_track(t, mode, hop, link=None):
         if not t or not t.get("id"):
             return
         a = t.get("artist") or {}
@@ -196,8 +134,6 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
                                     "artist": a.get("name", ""), "artist_dz": a.get("id"),
                                     "mode": mode, "hop": hop, "deezer_rank": t.get("rank")})
         rec["hop"] = min(rec["hop"], hop)
-        if role:
-            rec.setdefault("pool_role", role)           # additive field: why this song was picked for its artist
         if mode == "new":
             P.cover((t.get("album") or {}).get("cover_big"), t.get("title", ""), a.get("name", ""), tag="new find")
         if link and link not in track_links[cid]:
@@ -297,11 +233,11 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
     seed_keys = {key(s) for s in seeds}
     targets = [a_id for a_id in artist_links
                if key(artist_info.get(a_id, "")) not in known and key(artist_info.get(a_id, "")) not in seed_keys]
-    picks = fan(new_artist_songs, targets)
-    for a_id, songs in zip(targets, picks):
+    tops = fan(lambda a_id: dz(f"artist/{a_id}/top", limit=TOP_PER_NEW_ARTIST), targets)
+    for a_id, page in zip(targets, tops):
         hop = 1 if a_id in close_artists else 2
-        for t, role in songs or []:
-            add_track(t, "new", hop, role=role)
+        for t in (page or {}).get("data", []):
+            add_track(t, "new", hop)
 
     # Minor source: ReccoBeats sound-alikes, seeded per sub-taste with its most-played official songs
     # (needs the fingerprint, so a prefetch run without a profile skips it)
