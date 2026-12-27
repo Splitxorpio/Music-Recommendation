@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import evaluate as ev  # noqa: E402
 import snapshot_pool as sp  # noqa: E402
 
 TRAITS = ["energy", "danceability", "valence", "acousticness", "speechiness", "instrumentalness", "liveness"]
@@ -120,7 +121,7 @@ def test_freeze_writes_the_pool_and_its_provenance(tmp_path):
     assert prov["clean"] is True and prov["requests_total"] == 9 and prov["requests"] == {"deezer": 7, "reccobeats": 2}
     assert prov["holdout_rule"] == "newest_lists_only" and prov["holdout_chosen"] == 2
     assert prov["gen_version"] == 1 and prov["scoring_version"] == 1 and prov["git_head"] == "abc"
-    assert prov["holdout_ids_digest"] == sp.ids_digest(["b", "a"])         # order does not matter
+    assert prov["holdout_ids_digest"] == ev.ids_digest(["b", "a"])         # order does not matter
     assert json.loads((out / "clips.json").read_text()) == ["dz1"]
     assert json.loads((out / "candidates.json").read_text()) == json.loads((work / "candidates.json").read_text())
     assert not (tmp_path / "pool.partial").exists()

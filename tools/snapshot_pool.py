@@ -33,7 +33,6 @@ MusicBrainz requests than a cold dig. Song measurements (bass, clip estimates) a
 digs contain, since a measurement of the same clip does not change.
 """
 import argparse
-import hashlib
 import json
 import os
 import shutil
@@ -58,10 +57,6 @@ FROZEN = ("candidates.json", "candidates_meta.json", "artist_genres.json", "pool
 def awake_clock():
     """Seconds of awake time (macOS CLOCK_UPTIME_RAW stops while the Mac sleeps)."""
     return time.clock_gettime(time.CLOCK_UPTIME_RAW) if hasattr(time, "CLOCK_UPTIME_RAW") else time.monotonic()
-
-
-def ids_digest(ids):
-    return hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest()[:16]
 
 
 def _read(path, default):
@@ -138,7 +133,7 @@ def freeze(work, out, prep, metrics, awake_s, wall_s, allow_degraded=False):
     clips = sorted(p.stem for p in (work / "previews").glob("dz*.mp3") if p.stat().st_size > 0)
     prov = {
         "holdout_rule": prep["rule"], "holdout_chosen": len(prep["chosen_ids"]),
-        "holdout_ids_digest": ids_digest(prep["chosen_ids"]), "reference_songs": prep["reference_songs"],
+        "holdout_ids_digest": ev.ids_digest(prep["chosen_ids"]), "reference_songs": prep["reference_songs"],
         "worlds_in_reference_fingerprint": prep["worlds"],
         "gen_version": meta.get("gen_version"), "scoring_version": meta.get("scoring_version"),
         "git_head": meta.get("git_head"), "dig_date": meta.get("dig_date"),
