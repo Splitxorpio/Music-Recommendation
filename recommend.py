@@ -16,8 +16,10 @@ import math
 from collections import defaultdict
 from pathlib import Path
 
+import numpy as np
+
 from artist_genres import key
-from taste_profile import correct_estimate, load, score_track
+from taste_profile import Z_CAP, build_rows, correct_estimate, load, score_track, tempo_feel
 
 from config import CACHE
 WEIGHTS = {"sound": 0.5, "scene": 0.25, "connection": 0.25}
@@ -102,7 +104,69 @@ def total(parts, weights):
     return round(sum(weights[k] * v for k, v in have.items()) / wsum, 1) if wsum else 0.0
 
 
-def reason(c, profile):
+# What a trait is called when a song and a library song match on it (plain words, no jargon).
+TRAIT_PHRASES = {"tempo_feel": "tempo feel", "energy": "energy", "low_end_share": "bass", "valence": "mood",
+                 "danceability": "danceability", "loudness": "loudness", "speechiness": "amount of rapping"}
+# (acousticness is left out on purpose: clips read it too high, so a "match" on it is mostly noise.)
+SAME, SIMILAR = 0.3, 0.75       # trait gap (in library standard deviations) up to which we say "same" / "similar"
+MAX_SONG_GAP = 1.0              # beyond this average gap the nearest library song is not "like" it: say nothing
+MIN_SHARED_TRAITS = 6
+DISTINCTIVE = 0.6               # a shared trait counts for more when it stands out for that library song
+
+
+class Library:
+    """The user's own songs in the same standardised trait space the sound score uses, so a pick can name the
+    library song it sounds most like and the traits they share. Built once from data already in memory (no network)."""
+
+    def __init__(self, enriched, profile, calibration=None):
+        calibration = load("calibration_model.json", {}) if calibration is None else calibration
+        self.features = profile.get("cluster_features") or []
+        sc = profile.get("scaler") or {}
+        self.mean, self.std = np.array(sc.get("mean", []), float), np.array(sc.get("std", []), float)
+        self.calibration = calibration
+        ids = [i for i in profile.get("track_clusters", {}) if (enriched.get(i) or {}).get("features")]
+        rows = build_rows({i: enriched[i] for i in ids}, calibration) if ids and len(self.mean) == len(self.features) else []
+        self.rows = rows
+        self.z = np.array([self._z(r) for r in rows]) if rows else np.zeros((0, len(self.features)))
+
+    def _z(self, vals):
+        x = np.array([np.nan if vals.get(f) is None else vals[f] for f in self.features], float)
+        return np.clip((x - self.mean) / self.std, -Z_CAP, Z_CAP)
+
+    def nearest(self, c):
+        """(library row, per-trait gaps) for the library song closest to candidate c, or None when nothing is close enough."""
+        f = c.get("features")
+        if not f or not len(self.z):
+            return None
+        if c.get("feature_source") != "official":
+            f = correct_estimate(c["id"], f, self.calibration)
+        vals = dict(f, tempo_feel=tempo_feel(f.get("tempo")), low_end_share=(c.get("bass") or {}).get("low_end_share"))
+        zc = self._z(vals)
+        gap = np.abs(self.z - zc)
+        shared = (~np.isnan(gap)).sum(axis=1)
+        with np.errstate(invalid="ignore"):
+            dist = np.sqrt(np.nanmean(gap ** 2, axis=1))
+        dist[shared < MIN_SHARED_TRAITS] = np.inf
+        k = int(np.argmin(dist))
+        if not np.isfinite(dist[k]) or dist[k] > MAX_SONG_GAP:
+            return None
+        return self.rows[k], dict(zip(self.features, gap[k])), dict(zip(self.features, self.z[k]))
+
+
+def like_phrase(c, library):
+    """'like "Song" by Artist - same tempo feel, similar energy', or None when there is no honest thing to say.
+    The two traits are where the pick is closest to that library song, favouring traits that are distinctive for it."""
+    near = library.nearest(c) if library else None
+    if not near:
+        return None
+    row, gap, z = near
+    close = [(g - DISTINCTIVE * min(abs(z[f]), 2.0), f, g) for f, g in gap.items() if f in TRAIT_PHRASES and not np.isnan(g) and g <= SIMILAR]
+    words = [f"{'same' if g <= SAME else 'similar'} {TRAIT_PHRASES[f]}" for _, f, g in sorted(close)[:2]]
+    text = f'like "{row["name"]}" by {row["artists"][0]}'
+    return text + (" - " + ", ".join(words) if words else "")
+
+
+def reason(c, profile, library=None):
     bits = []
     links = sorted(c.get("links", []), key=lambda l: -l["strength"])
     vias = []
@@ -117,6 +181,9 @@ def reason(c, profile):
         bits.append("Sound-alike suggestion")
     if c.get("cluster") is not None:
         bits.append(f"fits your \"{profile['clusters'][c['cluster']]['name']}\" side")
+    like = like_phrase(c, library)
+    if like:
+        bits.append(like)
     f = c.get("features") or {}
     b = (c.get("bass") or {}).get("low_end_share")
     detail = []
@@ -130,8 +197,9 @@ def reason(c, profile):
 
 
 def rank(scored, profile=None, include_known=False, include_far=False, weights=None,
-         bpm=None, bass=None, per_artist=2, n=40, spread=True):
-    """Filter, score and pick a varied list. bpm/bass are (low, high) ranges or None."""
+         bpm=None, bass=None, per_artist=2, n=40, spread=True, library=None):
+    """Filter, score and pick a varied list. bpm/bass are (low, high) ranges or None.
+    library: a Library, so each pick can name the library song it sounds like (optional)."""
     profile = profile or load("profile.json", {})
     weights = weights or WEIGHTS
     pool = []
@@ -174,7 +242,7 @@ def rank(scored, profile=None, include_known=False, include_far=False, weights=N
         take(c)
     picked.sort(key=lambda c: -c["score"])
     for c in picked[:n]:
-        c["reason"] = reason(c, profile)
+        c["reason"] = reason(c, profile, library)
     return picked[:n]
 
 

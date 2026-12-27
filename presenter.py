@@ -10,7 +10,7 @@ from datetime import date
 import numpy as np
 
 from artist_genres import key
-from recommend import WEIGHTS, rank, score_all
+from recommend import WEIGHTS, Library, rank, score_all
 from taste_profile import SOURCE_WEIGHT, load, merge_duplicates
 
 
@@ -38,6 +38,7 @@ class Data:
             if g or key(name) not in self.genres:
                 self.genres[key(name)] = g
         self.scored = score_all(self.cands, self.profile, genres, calibration)
+        self.library = Library(self.enriched, self.profile, calibration)     # for 'like <your song>' in the reasons
         for c in self.scored:                          # exact links found by earlier lazy lookups
             if link_known and not c.get("spotify_exact") and c.get("isrc"):
                 url = link_known(c["isrc"])
@@ -139,7 +140,7 @@ class Data:
         picks = rank(self.scored, self.profile,
                      include_known=q.get("known", ["0"])[0] == "1",
                      include_far=q.get("far", ["0"])[0] == "1",
-                     weights=weights, bpm=rng("bpm"), bass=rng("bass"), n=int(num("n", 24)))
+                     weights=weights, bpm=rng("bpm"), bass=rng("bass"), n=int(num("n", 24)), library=self.library)
         out = []
         for c in picks:
             if not c.get("spotify_exact") and "/search/" in (c.get("spotify_url") or ""):
