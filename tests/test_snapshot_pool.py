@@ -176,26 +176,29 @@ def test_requests_add_up_over_runs_of_the_dig(tmp_path):
     assert prov["requests"] == {"deezer": 10, "reccobeats": 3} and prov["runs"] == 2 and prov["awake_s"] == 24.6
 
 
-def test_the_dig_asks_again_after_a_pause_when_musicbrainz_left_genres_missing(tmp_path, monkeypatch):
+def test_the_dig_asks_again_after_a_pause_for_the_missing_genres_only(tmp_path, monkeypatch):
     import candidates
     import spotify_auth
     monkeypatch.setattr(spotify_auth, "client", spotify_auth.client)
     monkeypatch.setattr(spotify_auth, "call", spotify_auth.call)
+    monkeypatch.setattr(candidates, "CACHE", tmp_path / "w")        # top_up_genres saves through candidates.save
     work = tmp_path / "w"
     _work_with_pool(work, n_artists=20, missing=3)
-    runs = []
+    mains, asked = [], []
+    monkeypatch.setattr(candidates, "main", lambda: mains.append(1))
 
-    def fake_main():                                          # the second run gets MusicBrainz's answers
-        runs.append(1)
-        if len(runs) == 2:
-            (work / "artist_genres.json").write_text(json.dumps({f"Cand {i}": {"rap": 1} for i in range(20)}))
-    monkeypatch.setattr(candidates, "main", fake_main)
+    def fake_genres(need, mbids, genres):                           # MusicBrainz answers the second time
+        asked.append(sorted(c["artist"] for c in need))
+        for c in need:
+            genres[c["artist"]] = {"rap": 1}
+    monkeypatch.setattr(candidates, "candidate_genres", fake_genres)
     slept = []
     phases = sp.dig(work, tries=3, pause_s=7, sleep=slept.append)
-    assert len(runs) == 2 and slept == [7]                    # stops as soon as the genres are in
-    assert [p["genres_lost_after"] for p in phases] == [3, 0]
+    assert len(mains) == 1                                          # the dig itself is NOT repeated (it would re-pick songs)
+    assert asked == [["Cand 17", "Cand 18", "Cand 19"]] and slept == [7]
+    assert [(p["what"], p["genres_lost_after"]) for p in phases] == [("dig", 3), ("genre top-up", 0)]
     assert json.loads((work / "snapshot_phases.json").read_text()) == phases
-    # one try only: no second run, whatever was lost
+    assert set(json.loads((work / "artist_genres.json").read_text())) == {f"Cand {i}" for i in range(20)}
+    # one try only: no second round, whatever was lost
     _work_with_pool(tmp_path / "w2", n_artists=20, missing=3)
-    runs.clear()
-    assert len(sp.dig(tmp_path / "w2", tries=1, sleep=slept.append)) == 1 and len(runs) == 1
+    assert len(sp.dig(tmp_path / "w2", tries=1, sleep=slept.append)) == 1

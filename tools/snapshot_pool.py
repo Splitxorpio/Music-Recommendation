@@ -121,11 +121,24 @@ def degradation(work):
     return {"artists": len(artists), "lost": len(lost), "ratio": len(lost) / max(1, len(artists))}
 
 
+def top_up_genres(work):
+    """Ask MusicBrainz again for the genres of measured candidates' artists it did not answer for. Nothing else
+    is re-run: re-running the whole dig would pick a different set of songs to measure (their pre-scores change once
+    estimates exist), so the pool would no longer be the one the first run made."""
+    import candidates
+    cands = _read(work / "candidates.json", {})
+    mbids, genres = _read(work / "artist_mbids.json", {}), _read(work / "artist_genres.json", {})
+    need = [c for c in cands.values() if c.get("measured") and c["artist"] not in genres]
+    candidates.candidate_genres(need, mbids, genres)
+    candidates.save("artist_mbids.json", mbids)
+    candidates.save("artist_genres.json", genres)
+
+
 def dig(work, phases=None, tries=1, pause_s=90, sleep=time.sleep):
-    """The real dig (candidates.main), with Spotify made unreachable first. If MusicBrainz left more than
-    MAX_DEGRADED of the artists without genres, wait and run it again in the same folder (up to `tries` runs):
-    that is exactly what the pipeline's own resume does ("the next run will ask again"), and it only asks for
-    what is missing. Each run's request counts are appended to `phases` (and work/snapshot_phases.json)."""
+    """The real dig (candidates.main), with Spotify made unreachable first. If MusicBrainz then left more than
+    MAX_DEGRADED of the measured artists without genres, wait and ask it again for just those artists (up to
+    `tries` rounds in all). Each round's request counts are appended to `phases` (and work/snapshot_phases.json)."""
+    import artist_genres
     import net
     import spotify_auth
 
@@ -133,24 +146,28 @@ def dig(work, phases=None, tries=1, pause_s=90, sleep=time.sleep):
         raise RuntimeError("snapshot_pool never calls Spotify")
     spotify_auth.client = refuse
     spotify_auth.call = refuse
-    import artist_genres
     import candidates
     phases = [] if phases is None else phases
     before = _flat({"services": {}, "caches": {}, "degraded": {}})
     for attempt in range(1, tries + 1):
         t0, a0 = time.time(), awake_clock()
-        candidates.main()
+        if phases:                                        # a later round, or a resume: genres only
+            artist_genres.reset_run_state()
+            top_up_genres(work)
+        else:
+            candidates.main()
         now = _flat(net.metrics())
         d = degradation(work)
-        phases.append({"attempt": len(phases) + 1, **_delta(now, before), "awake_s": round(awake_clock() - a0, 1),
+        phases.append({"attempt": len(phases) + 1, "what": "dig" if not phases else "genre top-up",
+                       **_delta(now, before), "awake_s": round(awake_clock() - a0, 1),
                        "wall_s": round(time.time() - t0, 1), "genres_lost_after": d["lost"], "artists": d["artists"]})
         before = now
         (work / "snapshot_phases.json").write_text(json.dumps(phases, indent=1))
         if d["ratio"] <= MAX_DEGRADED or attempt == tries:
             break
-        print(f"[snapshot] MusicBrainz left {d['lost']}/{d['artists']} artists without genres; waiting {pause_s} s, then asking again")
+        print(f"[snapshot] MusicBrainz left {d['lost']}/{d['artists']} artists without genres; "
+              f"waiting {pause_s} s, then asking again for those")
         sleep(pause_s)
-        artist_genres.reset_run_state()
     return phases
 
 
