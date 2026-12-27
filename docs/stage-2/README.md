@@ -115,3 +115,11 @@ Full table with evidence in [PLAN.md](PLAN.md) section 7 and 8. Summary:
 **Suggested order:** (1) P2 #15 frozen snapshot, so scene/connection and #7a can finally be judged; (2) re-run the #7a evidence with MusicBrainz healthy; (3) N-13 pre-score and budget for recent songs; (4) #13 worlds null test; (5) CI first run and fixes; (6) owner decisions on #12, #18 and #7b.
 
 **Rules carried forward:** run `python tools/evaluate.py --check` before and after any scoring change and keep a change only if the intervals move the right way; use `grep 'frequency.worker'` for leftovers; give each parallel agent its own test database.
+
+## G. Follow-up after the report (26-27 Dec 2026)
+Owner asked for the three suggested next steps once MusicBrainz was answering. Results:
+1. **#15 frozen candidate snapshot: done and integrated** (3977b0c, 90356d2). Version stamps in `cache/candidates_meta.json`, `tools/snapshot_pool.py` (time-split or full digs), `evaluate.py --pool-dir`, `docs/EVALUATION.md`. Suite 236 passed; both baselines unchanged. Instrument limit: only about 1 in 5 holdout songs is in a pool and 2 to 5 get measured, so intervals are wide.
+2. **#7a re-run with a real genre step: do not ship.** Time-split digs look much better (top-25 median year 2018 to 2024/2025) but full digs, which match real use, do not (2024 to 2025/2026, share before 2020 0.28 to 0.36 vs 0.20 to 0.36, new digs disagree). Cost +600 to +700 requests and about +2.5 awake minutes per dig. Code stays on branch `stage3-pool`.
+3. **N-13 measurement budget: no variant kept.** See PLAN.md N-13 / N-18. Code stays on branch `stage3-budget`.
+Net: scoring and the shipped pool are unchanged; what Stage 3 gained is the instrument and the evidence. Next real lever is pool recall (N-26), then the open owner decisions (#12, #18, #7b).
+
