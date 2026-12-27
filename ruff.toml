@@ -17,13 +17,9 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", 
 [lint.per-file-ignores]
 # B905 (zip without strict=): adding strict=True would make these zips raise on a length mismatch where they
 # now truncate quietly. That changes behaviour, so these call sites are left as they are.
-"candidates.py" = ["B905", "F401"]    # F401: TEMPORARY, `re` and `requests` unused; remove this entry once the genre-path branch has merged and they are deleted
+"candidates.py" = ["B905"]
 "artwork.py" = ["B905"]
 "net.py" = ["B905"]
 "recommend.py" = ["B905"]
 "taste_profile.py" = ["B905"]
 "tests/test_quota.py" = ["B905"]
-
-# TEMPORARY: the genre-path files were being edited on another branch while this file was written, so their
-# violations were not fixed here. Delete this entry after that branch has merged and the loop variable is renamed.
-"frequency/services/genres.py" = ["B007"]
