@@ -57,3 +57,33 @@ Less scene helps two newest-song holdouts and hurts the other two and the contro
 No code change. The reading guide in `EVALUATION.md` now says why the scene number is below 0.5 on newer favourites and that no tested change fixes it. Fixing the pool bias needs the frozen candidate snapshot (gap analysis P2 #15) and a pool that is not built only from the dominant genres.
 
 Note on the scripts: ad-hoc scripts that monkeypatch `recommend.score_all` / `taste_profile.genre_mix` and call `tools/evaluate.py`'s functions; they must set `FREQUENCY_CACHE` and `FREQUENCY_N_INIT=20` before importing the modules, otherwise `taste_profile` runs 200 restarts and the sound AUC shifts by up to 0.03 (seen while testing).
+
+## T2 / #7a Deep cuts and new releases
+
+### What changed
+`candidates.py` took each new artist's three biggest hits (`TOP_PER_NEW_ARTIST = 3`). It now takes three songs per artist by role (`select_songs`, pure and unit-tested in `tests/test_candidate_pool.py`):
+- one **hit** (their most popular song),
+- one **recent** song: the best-ranked song, credited to the artist, on their newest album, single or EP (compilations ignored; guest appearances ignored),
+- one **less-played** song: the best-ranked song beyond their three biggest that is not on those newest releases.
+If a role has nothing to offer the slot is filled from the popularity list, so the pool still holds three songs per artist. Each candidate record gains an additive `pool_role` field (`hit`/`recent`/`deep`); `candidates.json` is otherwise unchanged, and old files without it work (presenter and recommend never read it). `deezer.py` only gained a one-day freshness rule for `artist/{id}/albums`. Extra Deezer requests per dig, from the stores in the evidence runs: about 230 album lists, 290 album track lists, 230 top-50 lists and 440 more track details (about +1,200, 2-3 minutes at the 9/s limit). No Spotify call anywhere.
+
+### Evidence (isolated cache copies, Deezer live, MusicBrainz genres stubbed out)
+Method: three digs on copies of the real cache (Spotify token deleted from every copy): the old code twice (`old1`, `old2`, independent, fresh Deezer radio each) to measure dig-to-dig noise, and the new code once (`new`) paired with `old1`'s Deezer answers so the same related and radio artists were used (237 close and 69 two-steps-out artists, identical in `old1` and `new`; pool artists in total: 515 in `old1`, 504 in `old2`, 509 in `new`). MusicBrainz returned 503 for every recording search for the whole session, so the genre step was replaced by an empty result for new artists in all three digs; scene scores are therefore on equal, reduced footing. `old1` also hit two MusicBrainz crashes and was resumed (the dig is resumable); 403 refusals on some Deezer clip links make the measured counts differ (old 400 and 360, new 355).
+
+| Measure | old dig 1 | old dig 2 | new |
+|---|---|---|---|
+| All new-artist songs in the pool: n / median year / share before 2020 / share from 2024 | 825 / 2021 / 0.40 / 0.35 | 820 / 2021 / 0.42 / 0.34 | 853 / **2023** / **0.31** / **0.46** |
+| Measured new-artist songs (what can be ranked): median / before 2020 | 2023 / 0.30 | 2024 / 0.25 | 2024 / 0.25 |
+| Default top 25: median year / before 2020 / artists | 2018 / 0.52 / 24 | 2025 / 0.32 / 24 | 2025 / 0.40 / 23 |
+| Default top 50: median / before 2020 | 2021 / 0.42 | 2024 / 0.32 | 2024 / 0.36 |
+| Default top 100: median / before 2020 | 2022 / 0.38 | 2024 / 0.29 | 2024 / 0.34 |
+| Sound AUC, newest lists [95% CI] | 0.59 [0.50, 0.67] | 0.57 [0.48, 0.66] | 0.55 [0.46, 0.64] |
+| Scene AUC, newest lists [95% CI] | 0.43 [0.34, 0.52] | 0.42 [0.33, 0.51] | 0.42 [0.34, 0.51] |
+| Sound / scene AUC, this-month top | 0.65 / 0.37 | 0.63 / 0.36 | 0.61 / 0.36 |
+| Sound / scene AUC, not long-term | 0.59 / 0.50 | 0.57 / 0.50 | 0.56 / 0.50 |
+
+### Reading it
+- **What the evidence supports:** the pool of new-artist songs is newer. Median year 2021 to 2023, share before 2020 0.41 to 0.31, share from 2024 0.345 to 0.46; the two old digs agree within 0.02 on all three, so this shift is outside dig-to-dig noise. Share of the pool per role: 241 hit, 186 recent, 193 deep, 715 other (known-artist and radio songs).
+- **What it does not support:** a change in the picks the user sees. The default top 25's median year ranges 2018 to 2025 across the two *old* digs alone, so the new run's 2025 and 40 % before 2020 are inside the noise. The measured set (the best 120 per bucket by pre-score) is not newer, because recent songs often lack official ReccoBeats values and pre-score treats unknown sound as 50. Whether the user's top 25 gets newer therefore remains **not demonstrated**.
+- **AUC:** all intervals overlap heavily with the old digs. Sound AUC is 0.02-0.04 lower than the old digs on every holdout (0.55 against 0.59 and 0.57 on newest lists), a difference about the size of the gap between the two old digs (0.02), so it is not clearly a loss; but it is not clearly nothing, and the sound AUC is pool-biased anyway. Scene AUC is unchanged. Connection and pool recall are not evaluable and nothing is claimed about them.
+- `tools/evaluation_baseline.json` is recorded against the real cache and was not touched.
