@@ -123,7 +123,7 @@ Statuses: Not Started → In Progress → Implemented → Tested → Reviewed �
 | #8a | T4 | Frontend | stage2-frontend | Integrated | frontend/src (util.ts, Hero, Crate, css, logic.test), package.json+lock | — | tsc clean, vitest 13/13, build ok, audit 0 vulns (re-run by orchestrator) | orchestrator diff review; headless visual check by agent (stub data, not real covers) | merged into stage-2 |
 | #10 | T5 | Reliability | stage2-reliability | Integrated | enrich_audio.py, net.py, frequency/services/measure.py, frequency/cli.py, tests/test_provider_validation.py | — | merged tree 181/181 (orchestrator, clean DB); new validator accepts all 163 stored real estimates | orchestrator diff review | merged into stage-2 |
 | #11 | T6 | Reliability (+ Frontend for vite) | stage2-reliability, stage2-frontend | Integrated (live `chmod 600 .env` done; live `npm ci` for vite still to do) | dashboard.py, frequency/api/app.py, frequency/sources/history_upload.py, tests/test_dashboard_guard.py, tests/test_upload_limits.py | T5 | as #10 | orchestrator diff review | merged into stage-2 |
-| #9 | T7 | QA | stage2-ci | Not Started | | integration | | | |
+| #9 | T7 | QA | stage2-ci | Integrated (workflow never executed by GitHub) | .github/workflows/ci.yml, ruff.toml, requirements-dev.txt, docs/stage-2/QA.md, small lint edits in ~20 files | integration | merged tree 207/207, ruff 0.17.8 clean, harness unchanged; QA also ran a clean clone + fresh venv (207 passed) | orchestrator diff review + own re-run | merged into stage-2 |
 | #6 | — | — | — | Deferred by owner (N-1) | | owner | | | |
 | #7b | — | — | — | Deferred | | | | | |
 | #12 | — | — | — | Deferred (⚑) | | owner | | | |
@@ -150,3 +150,10 @@ Severity / confidence in brackets. None of these are fixed unless stated.
 | N-14 | Reasons are now up to four segments long; tiles show them clamped (full text in the tooltip). `like_phrase` says "same <trait>" for the two closest traits, which is often "same bass"; wording quality is unjudged by the owner. [low / medium] | orchestrator |
 | N-15 | Other services on similar paths (Deezer lookups, etc.) may have the same abort-the-run shape as N-11; only the MusicBrainz genre and relationship path was audited. [medium / low] | Reliability agent |
 | N-16 | N-11's thresholds (3 failures in a row, 5-minute pause) are chosen, not measured; the full pipeline was not run against a failing MusicBrainz, so the loading-screen text for a partial run is unseen. [low / medium] | Reliability agent |
+| N-4 | **FIXED (Integrated).** e2e workers now run in their own process group and are ended in teardown, on failure, on interrupt and at exit. QA proved it with injected failures (0 leftovers vs 3 before); orchestrator re-ran: 207 passed, 0 workers afterwards. | QA agent |
+| N-5 | Still unexplained: QA could not reproduce the failure (6/6 idle, 3/3 under CPU load); the test was left unchanged. | QA agent |
+| QA-1 | The orphan check used in the briefs and by the orchestrator (`grep 'python -m frequenc'`) cannot match macOS workers (`Python -m frequency.worker`). Earlier "no orphans" statements made with it were unverified. Use `grep 'frequency.worker'`. [medium / high] | QA agent |
+| QA-2 | **Fixed (docs).** `npm run dev` could not start a re-dig (POST 403) without FREQUENCY_ALLOWED_ORIGINS, contrary to the docstring; docstring and test comment corrected by the orchestrator. Still true: dev users must set the variable. | QA agent |
+| QA-3 | `artist_genres.OUTAGE` includes `ValueError`, so a programming error inside the MusicBrainz call would be reported as an outage. [low / medium] | QA agent |
+| QA-4 | numba is not pinned in requirements.txt; a fresh install already differs from the dev venv (0.68.1 vs 0.68.0). [low / high] | QA agent |
+| QA-5 | No test or CI step covers the Vite dev proxy. [info] | QA agent |

@@ -19,7 +19,7 @@ import dashboard
     ("[::1]:8050", "http://[::1]:8050"),
     ("127.0.0.1", None),
     ("LOCALHOST:8050", "http://localhost:8050"),
-    ("127.0.0.1:5173", "http://127.0.0.1:5173"),            # `npm run dev`: the proxy keeps the page's Host and Origin
+    ("127.0.0.1:5173", "http://127.0.0.1:5173"),            # a page served from the same host and port as the server
 ])
 def test_own_page_is_allowed(host, origin):
     assert dashboard.request_allowed(host, origin)[0]

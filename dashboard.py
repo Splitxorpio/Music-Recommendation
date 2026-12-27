@@ -11,10 +11,11 @@ Standard library only, bound to 127.0.0.1 so nothing is exposed beyond this mach
 
 Every request must carry a loopback Host (127.0.0.1, localhost or [::1]; blocks DNS rebinding) and, when the
 browser sends an Origin, that Origin must be this same host (blocks another web page from posting to the
-local server, e.g. to start a re-dig and spend provider quota). `npm run dev` (Vite, which forwards /api and
-/img here) passes without setup because the proxy keeps the page's own Host and Origin. If your setup rewrites
-the Host header, list the page's origin(s) in FREQUENCY_ALLOWED_ORIGINS (comma-separated, e.g.
-http://127.0.0.1:5173) before starting this server.
+local server, e.g. to start a re-dig and spend provider quota). Under `npm run dev` Vite forwards /api and
+/img here but rewrites Host to this server's address while the browser's Origin stays the Vite page's
+(measured in Stage 2, docs/stage-2/QA.md), so reads work but starting a re-dig is refused unless you list the
+page's origin(s) in FREQUENCY_ALLOWED_ORIGINS (comma-separated, e.g. http://127.0.0.1:5173) before starting
+this server. The built page served from here needs no setting.
 """
 import hashlib
 import json
