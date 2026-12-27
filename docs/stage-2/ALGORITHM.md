@@ -60,6 +60,8 @@ Note on the scripts: ad-hoc scripts that monkeypatch `recommend.score_all` / `ta
 
 ## T2 / #7a Deep cuts and new releases
 
+> **Status: NOT integrated.** The code (`candidates.py`, `deezer.py`, `tests/test_candidate_pool.py`) exists only on branch `stage2-algorithm`, commit `bde19cb`. It was held back by the orchestrator on 26 Dec 2026: the evidence below shows a newer *pool* but not a better *top 25* (the two old digs differ from each other by as much as old vs new), the genre step was stubbed in every evidence run, and it adds about 1,200 Deezer requests per dig. The section is kept as the record of what was tried.
+
 ### What changed
 `candidates.py` took each new artist's three biggest hits (`TOP_PER_NEW_ARTIST = 3`). It now takes three songs per artist by role (`select_songs`, pure and unit-tested in `tests/test_candidate_pool.py`):
 - one **hit** (their most popular song),
