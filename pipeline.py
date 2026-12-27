@@ -48,15 +48,21 @@ def report(run):
         "analysis_lane": {**net.lane_gaps("reccobeats_upload"),
                           "first_start_after_s": round(net.lane_gaps("reccobeats_upload").get("first_start", run["started"]) - run["started"], 1)},
         "status": P.read().get("status"),
+        "genres_degraded": m["degraded"].get("genres", 0),            # artists left without genres (MusicBrainz down)
+        "connections_degraded": m["degraded"].get("connections", 0),  # seed artists left without MusicBrainz connections
     }
     out = net.write_metrics(meta)
-    meta["complete"] = not inventory()                # False if any library song is still missing its analysis
+    meta["complete"] = not inventory() and not (meta["genres_degraded"] or meta["connections_degraded"])
+    # (complete = every library song analysed and nothing degraded by an outage)
     net.write_metrics(meta)
     print(f"\n== Run {run['id']} ({run['mode']}, cache at start: {run['cache_at_start']}): "
           f"{wall / 60:.1f} min wall, {awake / 60:.1f} min awake ==")
     for k, v in meta["stages_s"].items():
         print(f"  {k:12} {v:7.1f} s{'  (skipped: already done)' if k in meta['stages_skipped'] else ''}")
     print(f"  analyses: {meta['analyses']}")
+    if meta["genres_degraded"] or meta["connections_degraded"]:
+        print(f"  !! PARTIAL RUN: MusicBrainz didn't answer. {meta['genres_degraded']} artists have no genres and "
+              f"{meta['connections_degraded']} have no MusicBrainz connections this time; the next run asks again.")
     lane = meta["analysis_lane"]
     if lane.get("starts"):
         print(f"  analysis lane: first analysis {lane['first_start_after_s']} s in, busy span {lane['span_s']} s, "
