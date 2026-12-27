@@ -102,10 +102,15 @@ def usable(t):
     return bool(t.get("features")) and bool((t.get("bass") or {}).get("low_end_share") is not None)
 
 
+def chosen_ids(enriched, rule):
+    """Every library song a holdout rule picks (before `split` drops the unusable ones and twin releases)."""
+    return {i for i, t in enriched.items() if rule(set(t["sources"]))}
+
+
 def split(enriched, rule=None, ids=None):
     """(reference, holdout) as dicts of enriched songs. A holdout song is dropped if another release of the same
     song (same title and lead artist) is in the reference, and every holdout song must have traits and bass."""
-    chosen = set(ids) if ids is not None else {i for i, t in enriched.items() if rule(set(t["sources"]))}
+    chosen = set(ids) if ids is not None else chosen_ids(enriched, rule)
     hold = {i: t for i, t in enriched.items() if i in chosen}
     ref = {i: t for i, t in enriched.items() if i not in chosen}
     ref_keys = {_song_key(t) for t in ref.values()}
