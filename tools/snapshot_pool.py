@@ -26,6 +26,9 @@ What it does (all on a scratch copy; the real cache is only read)
      genres (or connections) to a MusicBrainz outage unless --allow-degraded is given; then the provenance says
      `clean: false` and the harness prints a warning.
 
+`--holdout none` digs a FULL pool instead: nothing is removed, the fingerprint is built from the whole library, so it is
+the pipeline's own dig on a scratch copy. The harness reports only the product numbers (top 25) for such a pool.
+
 What it cannot do. One dig is one random draw (radio is random; `top` lists change daily); run the tool twice
 with different --out folders to see how much two digs differ. Artist facts (genres, MusicBrainz ids) are carried
 over from the real cache, because they describe artists, not the owner's listening; that also means fewer
@@ -48,7 +51,7 @@ import evaluate as ev  # noqa: E402
 
 COPIED = ("artist_genres.json", "artist_mbids.json", "artist_unknown.json", "isrc_tried.json",
           "mb_genre_vocabulary.json", "mb_relations.json", "calibration_model.json", "song_measurements.json")
-SUPPORTED = ("newest_lists_only", "not_long_term")
+SUPPORTED = ("newest_lists_only", "not_long_term", ev.NO_HOLDOUT)
 MAX_DEGRADED = 0.05
 FROZEN = ("candidates.json", "candidates_meta.json", "artist_genres.json", "pool_provenance.json",
           "reference_profile.json", "clips.json")
@@ -69,7 +72,7 @@ def prepare(real, work, rule_name):
     import taste_profile
     work.mkdir(parents=True, exist_ok=True)
     enriched = _read(real / "enriched.json", {})
-    chosen = ev.chosen_ids(enriched, ev.HOLDOUTS[rule_name])
+    chosen = set() if rule_name == ev.NO_HOLDOUT else ev.chosen_ids(enriched, ev.HOLDOUTS[rule_name])
     ref = {i: t for i, t in enriched.items() if i not in chosen}
     for name in COPIED:
         if (real / name).exists():

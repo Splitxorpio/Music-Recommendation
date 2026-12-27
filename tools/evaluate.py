@@ -277,6 +277,7 @@ def run(cache, n_init=20, reps=1000, repeats=8):
 # ─── frozen time-split pool (see the module docstring) ───
 
 POOL_OUT = Path(__file__).resolve().parent / "evaluation_pool_baseline.json"
+NO_HOLDOUT = "none"                  # a "full" dig: the whole library as it is, nothing held out (product numbers only)
 POOL_FILES = ("candidates.json", "artist_genres.json", "reference_profile.json", "clips.json", "pool_provenance.json")
 
 
@@ -429,13 +430,13 @@ def run_pool(cache, pool_dir, reps=1000, detail=None):
     prov = pool["provenance"]
     rule_name = prov["holdout_rule"]
     enriched = json.loads((cache / "enriched.json").read_text())
-    chosen = chosen_ids(enriched, HOLDOUTS[rule_name])
+    chosen = set() if rule_name == NO_HOLDOUT else chosen_ids(enriched, HOLDOUTS[rule_name])
     if ids_digest(chosen) != prov["holdout_ids_digest"]:
         raise PoolMismatch(f"the pool was dug for a different {rule_name} holdout than {cache} defines now "
                            f"({prov['holdout_chosen']} songs then, {len(chosen)} now): dig it again")
-    ref, hold = split(enriched, HOLDOUTS[rule_name])
+    ref, hold = (enriched, {}) if rule_name == NO_HOLDOUT else split(enriched, HOLDOUTS[rule_name])
     cands = pool["candidates"]
-    matched = match_holdout(hold, cands, _isrcs(cache))
+    matched = match_holdout(hold, cands, _isrcs(cache)) if hold else {}
     calibration = json.loads((cache / "calibration_model.json").read_text()) if (cache / "calibration_model.json").exists() else {}
     view = _clip_view(cache, pool["clips"])
     old = taste_profile.CACHE
@@ -448,8 +449,8 @@ def run_pool(cache, pool_dir, reps=1000, detail=None):
     report = {"holdout": rule_name, "bootstrap_reps": reps, "k": K,
               "pool": {k: prov.get(k) for k in ("gen_version", "scoring_version", "git_head", "dig_date", "clean",
                                                 "n_candidates", "n_measured", "holdout_chosen", "reference_songs")},
-              "recall": recall_numbers(ref, hold, cands, matched),
-              "ranking": ranking_numbers(scored, matched, reps),
+              "recall": recall_numbers(ref, hold, cands, matched) if hold else None,
+              "ranking": ranking_numbers(scored, matched, reps) if hold else None,
               "product_top25": product_numbers(scored, pool["profile"], matched, detail)}
     if detail is not None:
         detail["isrc"] = {c["isrc"] for c in cands.values() if c.get("isrc")}
@@ -460,6 +461,12 @@ def run_pool(cache, pool_dir, reps=1000, detail=None):
 
 def render_pool(rep):
     p, r = rep["pool"], rep["recall"]
+    if r is None:                                   # a full dig: nothing was held out, so only the product numbers exist
+        t = rep["product_top25"]
+        return (f"Frozen FULL pool (no holdout): dug {p['dig_date']} with GEN_VERSION {p['gen_version']}, code {p['git_head']}; "
+                f"{p['n_candidates']} candidates, {p['n_measured']} measured.\n"
+                f"(c) Default top {t['picks']}: {t['distinct_artists']} artists, median release year {t['median_release_year']}, "
+                f"{t['share_before_2020']} released before 2020." + ("" if p["clean"] else "\n!! DEGRADED dig."))
     lines = [f"Frozen pool for holdout '{rep['holdout']}': dug {p['dig_date']} with GEN_VERSION {p['gen_version']}, "
              f"SCORING_VERSION {p['scoring_version']} (now {p['scoring_version_now']}), code {p['git_head']}; "
              f"{p['n_candidates']} candidates, {p['n_measured']} measured; reference {p['reference_songs']} songs."]
@@ -490,6 +497,9 @@ def compare_pools(a, b):
     """Plain table of how two digs of one holdout differ on the headline numbers (dig-to-dig noise)."""
     def pick(r):
         rk = r["ranking"]
+        if rk is None:
+            return {"top25 median year": r["product_top25"]["median_release_year"],
+                    "top25 share <2020": r["product_top25"]["share_before_2020"]}
         return {"recall songs in pool": r["recall"]["in_pool"], "recall measured": r["recall"]["in_pool_measured"],
                 "holdout artists in pool": r["recall"]["holdout_artists_in_pool"],
                 "new artists in pool": r["recall"]["holdout_artists_new_in_pool"],
