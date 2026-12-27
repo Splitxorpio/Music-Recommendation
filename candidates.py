@@ -20,6 +20,7 @@ Deezer responses are cached in cache/deezer_cache.json (and identical in-flight 
 shared), so re-runs are fast. Clips go to cache/previews/.
 """
 import json
+import subprocess
 import threading
 import time
 from collections import defaultdict
@@ -31,11 +32,11 @@ import net
 import progress as P
 from artist_genres import genres_for, key, mb_try, note_outage, resolve_isrcs
 from enrich_audio import PREVIEWS, analyse_clip, bass_from_clip, fetch_clip, norm
-from recommend import score_all, total
+from recommend import SCORING_VERSION, score_all, total
 import spotify_links
 from taste_profile import SOURCE_WEIGHT
 
-from config import CACHE
+from config import CACHE, ROOT
 RECCO = "https://api.reccobeats.com/v1"
 
 N_SEEDS = 25            # top artists to branch out from
@@ -50,6 +51,10 @@ RECCO_PER_CLUSTER = 25
 STAGE2_PER_BUCKET = 120  # candidates fully measured per mode (new-close, new-far, known)
 
 LINK_WEIGHT = {"radio": 0.6, "musicbrainz": 0.8, "reccobeats": 0.3}
+# Bump when a change makes a dig from the same inputs find different candidates, links or measurements (the
+# constants above, the sources gather() uses, how links are weighted, which songs stage2 measures). Stamped into
+# cache/candidates_meta.json; the rule is in docs/EVALUATION.md.
+GEN_VERSION = 1
 
 
 def load(name, default):
@@ -62,6 +67,40 @@ def save(name, obj):
     tmp = CACHE / f".{name}.tmp"
     tmp.write_text(json.dumps(obj, indent=1))
     tmp.replace(CACHE / name)
+
+
+_dig = {"date": None}         # when this process's gather() ran; None when the pool was loaded from an earlier run
+_head = []
+
+
+def code_head():
+    """Short git hash of the code that made the pool (None outside a git checkout)."""
+    if not _head:
+        try:
+            out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True,
+                                 timeout=10).stdout.strip()
+        except Exception:                                     # noqa: BLE001 - provenance is optional
+            out = ""
+        _head.append(out or None)
+    return _head[0]
+
+
+def pool_meta(cands):
+    """The version stamps and provenance for a pool, as written to cache/candidates_meta.json."""
+    prior = load("candidates_meta.json", {})
+    deg = net.metrics()["degraded"]
+    return {"gen_version": GEN_VERSION, "scoring_version": SCORING_VERSION, "git_head": code_head(),
+            "dig_date": _dig["date"] or prior.get("dig_date"),
+            "written": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "n_candidates": len(cands), "n_measured": sum(bool(c.get("measured")) for c in cands.values()),
+            # artists MusicBrainz could not be asked about in THIS process (an outage); a resumed dig only counts its own
+            "genres_degraded": deg.get("genres", 0), "connections_degraded": deg.get("connections", 0)}
+
+
+def save_candidates(cands):
+    """Write candidates.json (unchanged format: id -> candidate) and its stamp file next to it."""
+    save("candidates.json", cands)
+    save("candidates_meta.json", pool_meta(cands))
 
 
 def dz(path, fresh=False, **params):
@@ -114,6 +153,7 @@ def deezer_artist(name, isrcs):
 def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None, rel_cache=None, recco_cache=None):
     """mbids / rel_cache / recco_cache: pass dicts to use another store (the multi-user worker reads them from
     PostgreSQL and saves what this adds); None reads the cache files, as the single-user pipeline does."""
+    _dig["date"] = time.strftime("%Y-%m-%d")
     lib_isrcs, lib_names, known, share, by_artist = library(enriched, features, isrc_map)
     seeds = sorted(share, key=lambda a: -share[a])[:N_SEEDS]
     artist_links = defaultdict(list)   # deezer artist id -> [{via, type, strength}]
@@ -393,7 +433,7 @@ def measure_clip(c):
 
 def stage2(cands, profile):
     official_features(cands)
-    save("candidates.json", cands)
+    save_candidates(cands)
 
     # Pre-score with what we know so far, then fully measure the best of each mode.
     scored = {c["id"]: c for c in score_all(cands, profile)}
@@ -437,7 +477,7 @@ def stage2(cands, profile):
                     save("song_measurements.json", dict(_measured))   # kept the moment it arrives
             c["measured"] = True
             if n % 50 == 0:
-                save("candidates.json", cands)
+                save_candidates(cands)
 
         with_clip = [c["id"] for c in chosen if c.get("has_preview")]
         for c in chosen:
@@ -457,7 +497,7 @@ def stage2(cands, profile):
         c["spotify_exact"] = bool(url)
         c["spotify_url"] = url or spotify_links.search_link(c["title"], c["artist"])
 
-    save("candidates.json", cands)
+    save_candidates(cands)
     save("artist_mbids.json", mbids)
     save("artist_genres.json", genres)
     with _mlock:
@@ -516,7 +556,7 @@ def main():
     cands = load("candidates.json", None)
     if cands is None:
         cands = gather(enriched, features, isrc_map, profile)
-        save("candidates.json", cands)
+        save_candidates(cands)
     stage2(cands, profile)
     m = [c for c in cands.values() if c.get("measured")]
     P.fact(f"{len(m)} new songs auditioned and ready to rank", key="pulled")

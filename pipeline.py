@@ -149,7 +149,7 @@ def main():
         # Keep the Mac from idle-sleeping until this run ends (a closed lid on battery still sleeps).
         subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
     if refresh:
-        for name in ("candidates.json", "profile.json"):
+        for name in ("candidates.json", "candidates_meta.json", "profile.json"):
             (CACHE / name).unlink(missing_ok=True)
     P.begin_run()
     mode = "refresh" if refresh else "resume/first run"
