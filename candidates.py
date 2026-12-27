@@ -50,11 +50,23 @@ FAR_DECAY = 0.4         # two-steps-out links count this much of the path that l
 RECCO_PER_CLUSTER = 25
 STAGE2_PER_BUCKET = 120  # candidates fully measured per mode (new-close, new-far, known)
 
+# Which candidates stage 2 measures (N-13 / N-18). "baseline" is the shipped rule: the best STAGE2_PER_BUCKET per
+# bucket by a sound + connection pre-score, with an unknown sound (no official ReccoBeats values yet) counted as 50.
+#   v1_prior     the same budget, but an unknown sound counts as the mean sound of the same artist's other candidates
+#                that have official values (else the mean over every candidate that has one), not a flat 50
+#   v2_reserved  the same budget, but RESERVED_SHARE of each bucket goes to the best-pre-scored songs released in the
+#                last RECENT_YEARS years (the rest of the bucket by the baseline order)
+#   v3_bigger    a bigger budget (BIGGER_BUDGET per bucket), the cost reference
+BUDGET_VARIANT = "baseline"
+RESERVED_SHARE = 0.2
+RECENT_YEARS = 2
+BIGGER_BUDGET = 160
+
 LINK_WEIGHT = {"radio": 0.6, "musicbrainz": 0.8, "reccobeats": 0.3}
 # Bump when a change makes a dig from the same inputs find different candidates, links or measurements (the
 # constants above, the sources gather() uses, how links are weighted, which songs stage2 measures). Stamped into
 # cache/candidates_meta.json; the rule is in docs/EVALUATION.md.
-GEN_VERSION = 1
+GEN_VERSION = 2   # 2: stage 2's choice of songs to measure is selectable (BUDGET_VARIANT); the default still picks as version 1 did
 
 
 def load(name, default):
@@ -89,7 +101,7 @@ def pool_meta(cands):
     """The version stamps and provenance for a pool, as written to cache/candidates_meta.json."""
     prior = load("candidates_meta.json", {})
     deg = net.metrics()["degraded"]
-    return {"gen_version": GEN_VERSION, "scoring_version": SCORING_VERSION, "git_head": code_head(),
+    return {"gen_version": GEN_VERSION, "budget_variant": BUDGET_VARIANT, "scoring_version": SCORING_VERSION, "git_head": code_head(),
             "dig_date": _dig["date"] or prior.get("dig_date"),
             "written": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "n_candidates": len(cands), "n_measured": sum(bool(c.get("measured")) for c in cands.values()),
@@ -431,25 +443,62 @@ def measure_clip(c):
     return bass, est
 
 
-def stage2(cands, profile):
-    official_features(cands)
-    save_candidates(cands)
+def choose(cands, scored, variant=None, today=None):
+    """The candidates stage 2 will measure, under the budget rule `variant` (default BUDGET_VARIANT).
+    scored: candidate id -> its score_all() record (only `parts` are read). today: "YYYY-MM-DD" for the recency
+    window of v2_reserved (default: now). Deterministic: ties keep the order of `cands`."""
+    variant = variant or BUDGET_VARIANT
+    if variant not in ("baseline", "v1_prior", "v2_reserved", "v3_bigger"):
+        raise ValueError(f"unknown budget variant {variant!r}")
+    budget = BIGGER_BUDGET if variant == "v3_bigger" else STAGE2_PER_BUCKET
+    prior = {}
+    if variant == "v1_prior":
+        by_artist, known_sounds = defaultdict(list), []
+        for c in scored.values():
+            snd = c["parts"]["sound"]
+            if snd is not None:
+                by_artist[c["artist"]].append(snd)
+                known_sounds.append(snd)
+        overall = sum(known_sounds) / len(known_sounds) if known_sounds else 50
+        prior = {cid: (sum(by_artist[c["artist"]]) / len(by_artist[c["artist"]]) if by_artist.get(c["artist"]) else overall)
+                 for cid, c in scored.items() if c["parts"]["sound"] is None}
 
-    # Pre-score with what we know so far, then fully measure the best of each mode.
-    scored = {c["id"]: c for c in score_all(cands, profile)}
     def pre(c):
         p = dict(scored[c["id"]]["parts"])
         if p["sound"] is None:
-            p["sound"] = 50                           # unknown yet: don't rule it out
+            p["sound"] = prior.get(c["id"], 50)       # unknown yet: don't rule it out
         return total(p, {"sound": 0.5, "connection": 0.5})
+    cutoff = None
+    if variant == "v2_reserved":
+        y, rest = (today or time.strftime("%Y-%m-%d")).split("-", 1)
+        cutoff = f"{int(y) - RECENT_YEARS}-{rest}"
     buckets = defaultdict(list)
     for c in cands.values():
         buckets["known" if c["mode"] == "known" else f"new-hop{c['hop']}"].append(c)
     chosen = []
     for b, items in buckets.items():
         items.sort(key=lambda c: -pre(c))
-        chosen += items[:STAGE2_PER_BUCKET]
-        print(f"  {b}: {len(items)} candidates, measuring top {min(len(items), STAGE2_PER_BUCKET)}")
+        picked = items[:budget]
+        if cutoff:
+            keep = budget - round(RESERVED_SHARE * budget)
+            picked = items[:keep]
+            recent = [c for c in items[keep:] if (c.get("release_date") or "") >= cutoff]
+            picked += recent[:budget - keep]
+            if len(picked) < budget:                  # too few recent songs: the rest of the bucket by the baseline order
+                have = {c["id"] for c in picked}
+                picked += [c for c in items[keep:] if c["id"] not in have][:budget - len(picked)]
+        chosen += picked
+        print(f"  {b}: {len(items)} candidates, measuring top {len(picked)}")
+    return chosen
+
+
+def stage2(cands, profile):
+    official_features(cands)
+    save_candidates(cands)
+
+    # Pre-score with what we know so far, then fully measure the best of each mode.
+    scored = {c["id"]: c for c in score_all(cands, profile)}
+    chosen = choose(cands, scored)
 
     global _measured
     _measured = load("song_measurements.json", {})
