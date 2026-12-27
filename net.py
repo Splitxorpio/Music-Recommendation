@@ -269,6 +269,16 @@ def cache_hit(name, hit=True):
         _cache[name]["hits" if hit else "misses"] += 1
 
 
+_degraded = defaultdict(int)
+
+
+def degraded(kind, n=1):
+    """A run carried on without something a provider couldn't give (e.g. 'genres': artists left without genres
+    because MusicBrainz was down). Counted in the run report so a partial run is visible as one."""
+    with _mlock:
+        _degraded[kind] += n
+
+
 def _pct(xs, q):
     if not xs:
         return None
@@ -288,7 +298,8 @@ def metrics():
                            "p50_ms": _pct(s["latency"], .5), "p95_ms": _pct(s["latency"], .95),
                            "p99_ms": _pct(s["latency"], .99), "busy_s": round(sum(s["latency"]), 1)}
         caches = {k: {**v, "hit_rate": round(v["hits"] / max(1, v["hits"] + v["misses"]), 3)} for k, v in _cache.items()}
-    return {"services": services, "caches": caches}
+        deg = dict(_degraded)
+    return {"services": services, "caches": caches, "degraded": deg}
 
 
 def lane_gaps(service, min_gap=6.0):

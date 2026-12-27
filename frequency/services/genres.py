@@ -38,14 +38,19 @@ def ensure(artist_ids) -> dict:
     if need_id:
         by_name = {a["name"]: a for a in need_id}
         mbids = {a["name"]: a["mbid"] for a in arts.values() if a["mbid"]}
-        missing = AG.resolve_isrcs(items, mbids, report=False)
+        failed = set()                     # MusicBrainz didn't answer for these: unknown to us, not "unknown to MusicBrainz"
+        missing = AG.resolve_isrcs(items, mbids, report=False, failed=failed)
         missing = sorted((set(missing) | {n for n in by_name if n not in mbids}) & set(by_name))
-        for name, mbid in AG.search_names(missing).items():
+        for name, mbid in AG.search_names(missing, failed=failed).items():
             if mbid:
                 mbids[name] = mbid
         with db.system() as cur:
             for name, a in by_name.items():
                 mbid = mbids.get(name)
+                if not mbid and name in failed:
+                    stats["unavailable"] = stats.get("unavailable", 0) + 1   # outage: not remembered, asked again next time
+                    AG.note_outage("genres", [name])
+                    continue
                 if not mbid:
                     provider_cache.put("mb_artist_unknown", str(a["id"]), True, UNKNOWN_MEMO_S)
                     stats["unknown"] += 1
@@ -63,7 +68,7 @@ def ensure(artist_ids) -> dict:
         genres = AG.genres_for(todo, {}, report=False)
         with db.system() as cur:
             for a in arts.values():
-                if a["name"] in todo:
+                if a["name"] in todo and a["name"] in genres:      # absent = MusicBrainz didn't answer: write nothing
                     catalog.set_artist_genres(cur, a["id"], "musicbrainz", genres.get(a["name"]) or {})
                     if not genres.get(a["name"]):           # no genres: remember we asked, so we don't ask again soon
                         provider_cache.put("mb_genres_none", str(a["id"]), True, GENRES_FRESH_S)

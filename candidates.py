@@ -31,7 +31,7 @@ import requests
 import deezer
 import net
 import progress as P
-from artist_genres import genres_for, key, mb_get, resolve_isrcs
+from artist_genres import genres_for, key, mb_try, note_outage, resolve_isrcs
 from enrich_audio import PREVIEWS, analyse_clip, bass_from_clip, fetch_clip, norm
 from recommend import score_all, total
 import spotify_links
@@ -159,7 +159,11 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
                 net.cache_hit("mb_relations")
             else:
                 net.cache_hit("mb_relations", False)
-                rel_cache[mbids[s]] = mb_get(f"artist/{mbids[s]}", {"inc": "artist-rels"}) or {}
+                data, ok = mb_try(f"artist/{mbids[s]}", {"inc": "artist-rels"})
+                if not ok:                                # outage: no connections for this seed this run, asked again next run
+                    note_outage("connections", [s])
+                    continue
+                rel_cache[mbids[s]] = data or {}
             out[s] = rel_cache[mbids[s]]
         save("mb_relations.json", rel_cache)
         return out
@@ -344,11 +348,14 @@ def candidate_genres(chosen, mbids, genres):
     if not need:
         return
     # runs in the background during the new-songs stage: it must not overwrite that stage's counter
-    missing = resolve_isrcs([([c["artist"]], c["isrc"]) for c in need], mbids, report=False)
+    failed = set()                      # artists MusicBrainz couldn't be asked about (an outage): not "no genres"
+    missing = resolve_isrcs([([c["artist"]], c["isrc"]) for c in need], mbids, report=False, failed=failed)
     known = {c["artist"]: mbids[c["artist"]] for c in need if c["artist"] in mbids}
-    genres_for(known, genres, report=False)
+    genres_for(known, genres, report=False, failed=failed)
     for name in missing:
-        genres.setdefault(name, {})
+        if name not in failed:          # a real "not found" is remembered as empty; an outage is retried next run
+            genres.setdefault(name, {})
+    note_outage("genres", {n for n in failed if n not in genres})
 
 
 def preview_url(c):
@@ -492,7 +499,11 @@ def warm_relations():
     mbids, rel_cache = load("artist_mbids.json", {}), load("mb_relations.json", {})
     for s in seeds:
         if s in mbids and mbids[s] not in rel_cache:
-            rel_cache[mbids[s]] = mb_get(f"artist/{mbids[s]}", {"inc": "artist-rels"}) or {}
+            data, ok = mb_try(f"artist/{mbids[s]}", {"inc": "artist-rels"})
+            if not ok:                                    # outage: skip this seed, never cache it as "no relations"
+                note_outage("connections", [s])
+                continue
+            rel_cache[mbids[s]] = data or {}
             save("mb_relations.json", rel_cache)
     names = sorted({(r.get("artist") or {}).get("name") for s in seeds if s in mbids
                     for r in rel_cache.get(mbids[s], {}).get("relations", [])} - {None})
