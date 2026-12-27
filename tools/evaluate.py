@@ -24,6 +24,7 @@ What it cannot measure (stated, not hidden)
   * The connection part (artist links): holdout songs have no links, and the saved pool was dug with the holdout
     songs as seeds, so the pool is not time-split. Connection is reported as not evaluable.
   * Pool recall is an upper bound for the same reason (see `pool_recall`).
+    (Both ARE measurable on a frozen time-split pool: see "Frozen time-split pool" below, `--pool-dir`.)
   * One user, a few dozen positives: the direction of a result is meaningful, its exact size less so. Every AUC
     comes with a bootstrap 95% interval.
 
