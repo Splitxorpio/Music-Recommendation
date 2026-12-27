@@ -64,7 +64,10 @@ origin is listed when the dashboard is started:
 FREQUENCY_ALLOWED_ORIGINS=http://127.0.0.1:5173 python dashboard.py
 ```
 
-(5173 is Vite's default port; use the port Vite prints.) Verified with a stub server, see "Findings" in the QA report.
+(5173 is Vite's default port; use the port Vite prints.) Checked on 26 Dec 2026 with Vite 8.4.6 in front of a stub that mounts
+`dashboard.Handler`: the dashboard saw `Host: 127.0.0.1:<its own port>` and `Origin: http://127.0.0.1:<vite port>`; GET 200, POST 403 without the
+variable, POST 200 with it, and a cross-site `Origin` stayed 403. The comment in `dashboard.py`'s docstring (and in
+`tests/test_dashboard_guard.py`) that the proxy "keeps the page's own Host" is therefore wrong.
 
 ## What CI does and does not prove
 
