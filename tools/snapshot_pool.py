@@ -91,16 +91,41 @@ def prepare(real, work, rule_name):
     with contextlib.redirect_stdout(io.StringIO()):
         profile = taste_profile.build_profile(ref, _read(work / "artist_genres.json", {}))
     (work / "profile.json").write_text(json.dumps(profile, indent=1))
-    return {"rule": rule_name, "chosen_ids": sorted(chosen), "reference_songs": len(ref),
+    prep = {"rule": rule_name, "chosen_ids": sorted(chosen), "reference_songs": len(ref),
             "worlds": len(profile["clusters"])}
+    (work / "snapshot_prep.json").write_text(json.dumps(prep))
+    return prep
 
 
-def _sum_requests(metrics):
-    return {k: v["requests"] for k, v in sorted(metrics["services"].items())}
+def _flat(metrics):
+    return {"requests": {k: v["requests"] for k, v in sorted(metrics["services"].items())},
+            "caches": {k: [v["hits"], v["misses"]] for k, v in sorted(metrics["caches"].items())},
+            "degraded": dict(metrics["degraded"])}
 
 
-def dig(work):
-    """The real dig. Returns (net metrics, awake seconds). Spotify is made unreachable first."""
+def _delta(now, before):
+    sub = lambda a, b: {k: a[k] - b.get(k, 0) for k in a}          # noqa: E731
+    return {"requests": sub(now["requests"], before["requests"]),
+            "caches": {k: [h - before["caches"].get(k, [0, 0])[0], m - before["caches"].get(k, [0, 0])[1]]
+                       for k, (h, m) in now["caches"].items()},
+            "degraded": now["degraded"]}
+
+
+def degradation(work):
+    """How much of this dig's genre data MusicBrainz failed to give. An answered 'no genres' is stored as {};
+    an artist missing from artist_genres.json altogether was never answered (an outage)."""
+    cands = _read(work / "candidates.json", {})
+    genres = _read(work / "artist_genres.json", {})
+    artists = {c["artist"] for c in cands.values() if c.get("measured")}
+    lost = sorted(a for a in artists if a not in genres)
+    return {"artists": len(artists), "lost": len(lost), "ratio": len(lost) / max(1, len(artists))}
+
+
+def dig(work, phases=None, tries=1, pause_s=90, sleep=time.sleep):
+    """The real dig (candidates.main), with Spotify made unreachable first. If MusicBrainz left more than
+    MAX_DEGRADED of the artists without genres, wait and run it again in the same folder (up to `tries` runs):
+    that is exactly what the pipeline's own resume does ("the next run will ask again"), and it only asks for
+    what is missing. Each run's request counts are appended to `phases` (and work/snapshot_phases.json)."""
     import net
     import spotify_auth
 
@@ -108,29 +133,50 @@ def dig(work):
         raise RuntimeError("snapshot_pool never calls Spotify")
     spotify_auth.client = refuse
     spotify_auth.call = refuse
+    import artist_genres
     import candidates
-    t0 = time.time()
-    a0 = awake_clock()
-    candidates.main()
-    return net.metrics(), awake_clock() - a0, time.time() - t0
+    phases = [] if phases is None else phases
+    before = _flat({"services": {}, "caches": {}, "degraded": {}})
+    for attempt in range(1, tries + 1):
+        t0, a0 = time.time(), awake_clock()
+        candidates.main()
+        now = _flat(net.metrics())
+        d = degradation(work)
+        phases.append({"attempt": len(phases) + 1, **_delta(now, before), "awake_s": round(awake_clock() - a0, 1),
+                       "wall_s": round(time.time() - t0, 1), "genres_lost_after": d["lost"], "artists": d["artists"]})
+        before = now
+        (work / "snapshot_phases.json").write_text(json.dumps(phases, indent=1))
+        if d["ratio"] <= MAX_DEGRADED or attempt == tries:
+            break
+        print(f"[snapshot] MusicBrainz left {d['lost']}/{d['artists']} artists without genres; waiting {pause_s} s, then asking again")
+        sleep(pause_s)
+        artist_genres.reset_run_state()
+    return phases
 
 
-def freeze(work, out, prep, metrics, awake_s, wall_s, allow_degraded=False):
+def freeze(work, out, prep, phases, allow_degraded=False):
     """Copy the dig's result into `out` with its provenance. Returns the provenance dict."""
     import candidates
     cands = _read(work / "candidates.json", {})
-    genres = _read(work / "artist_genres.json", {})
     meta = _read(work / "candidates_meta.json", {})
     enriched = _read(work / "enriched.json", {})
     share = candidates.library(enriched, _read(work / "features.json", {}), _read(work / "isrc.json", {}))[3]
+    d = degradation(work)
     measured = [c for c in cands.values() if c.get("measured")]
-    artists = {c["artist"] for c in measured}
-    lost = sorted(a for a in artists if a not in genres)               # an answered "no genres" is stored as {}
     seeds = sorted(share.items(), key=lambda kv: -kv[1])[:candidates.N_SEEDS]
-    conn = metrics["degraded"].get("connections", 0)
-    ratio = {"genres": len(lost) / max(1, len(artists)), "connections": conn / max(1, candidates.N_SEEDS)}
+    # connections cannot be recovered by a resume (they are fetched while gathering), so any run that lost some counts
+    conn = max((ph["degraded"].get("connections", 0) for ph in phases), default=0)
+    ratio = {"genres": d["ratio"], "connections": conn / max(1, candidates.N_SEEDS)}
     clean = max(ratio.values()) <= MAX_DEGRADED
     clips = sorted(p.stem for p in (work / "previews").glob("dz*.mp3") if p.stat().st_size > 0)
+    requests, caches = {}, {}
+    for ph in phases:
+        for k, v in ph["requests"].items():
+            requests[k] = requests.get(k, 0) + v
+        for k, (h, m) in ph["caches"].items():
+            c = caches.setdefault(k, [0, 0])
+            c[0] += h
+            c[1] += m
     prov = {
         "holdout_rule": prep["rule"], "holdout_chosen": len(prep["chosen_ids"]),
         "holdout_ids_digest": ev.ids_digest(prep["chosen_ids"]), "reference_songs": prep["reference_songs"],
@@ -138,22 +184,21 @@ def freeze(work, out, prep, metrics, awake_s, wall_s, allow_degraded=False):
         "gen_version": meta.get("gen_version"), "scoring_version": meta.get("scoring_version"),
         "git_head": meta.get("git_head"), "dig_date": meta.get("dig_date"),
         "frozen_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "n_candidates": len(cands), "n_measured": len(measured), "n_measured_artists": len(artists),
+        "n_candidates": len(cands), "n_measured": len(measured), "n_measured_artists": d["artists"],
         "seeds": [{"artist": a, "share": round(s, 4)} for a, s in seeds], "n_library_artists": len(share),
-        "degraded": {"genres_counter": metrics["degraded"].get("genres", 0), "connections_counter": conn,
-                     "measured_artists_without_genres": len(lost), "ratio": {k: round(v, 4) for k, v in ratio.items()},
-                     "threshold": MAX_DEGRADED},
-        "clean": clean,
-        "requests": _sum_requests(metrics),
-        "requests_total": sum(v["requests"] for v in metrics["services"].values()),
-        "caches": {k: {"hits": v["hits"], "misses": v["misses"]} for k, v in sorted(metrics["caches"].items())},
-        "awake_s": round(awake_s, 1), "wall_s": round(wall_s, 1),
+        "degraded": {"measured_artists_without_genres": d["lost"], "ratio": {k: round(v, 4) for k, v in ratio.items()},
+                     "threshold": MAX_DEGRADED, "genres_lost_after_each_run": [ph["genres_lost_after"] for ph in phases],
+                     "connections_lost": conn},
+        "clean": clean, "runs": len(phases),
+        "requests": dict(sorted(requests.items())), "requests_total": sum(requests.values()),
+        "caches": {k: {"hits": h, "misses": m} for k, (h, m) in sorted(caches.items())},
+        "awake_s": round(sum(ph["awake_s"] for ph in phases), 1), "wall_s": round(sum(ph["wall_s"] for ph in phases), 1),
         "carried_from_real_cache": list(COPIED),
     }
     if not clean and not allow_degraded:
-        raise SystemExit(f"NOT FROZEN: MusicBrainz left {len(lost)}/{len(artists)} artists without genres and "
+        raise SystemExit(f"NOT FROZEN: MusicBrainz left {d['lost']}/{d['artists']} artists without genres and "
                          f"{conn}/{candidates.N_SEEDS} seeds without connections (limit {MAX_DEGRADED:.0%}). "
-                         f"Re-run after a pause, or pass --allow-degraded to freeze it flagged.")
+                         f"Run again with --resume (genres only), or pass --allow-degraded to freeze it flagged.")
     tmp = out.with_name(out.name + ".partial")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
@@ -174,6 +219,9 @@ def main():
                     help="the cache to read (never written)")
     ap.add_argument("--out", type=Path, help="folder for the frozen pool (default: cache/eval_pools/<holdout>)")
     ap.add_argument("--work", type=Path, help="scratch cache folder (default: next to --out, deleted when done)")
+    ap.add_argument("--resume", action="store_true", help="carry on in an existing --work folder (a dig that was not frozen)")
+    ap.add_argument("--tries", type=int, default=3, help="runs of the dig if MusicBrainz leaves genres missing (default 3)")
+    ap.add_argument("--pause", type=int, default=90, help="seconds to wait between those runs")
     ap.add_argument("--keep-work", action="store_true")
     ap.add_argument("--allow-degraded", action="store_true")
     a = ap.parse_args()
@@ -182,21 +230,27 @@ def main():
     work = (a.work or out.with_name(out.name + ".work")).resolve()
     if any(p == real or real in p.parents for p in (work, out)):
         sys.exit("refusing: --out/--work must not be inside the real cache")
-    if work.exists():
-        sys.exit(f"{work} exists; remove it or pass another --work")
+    if work.exists() != a.resume:
+        sys.exit(f"{work} exists; remove it, pass another --work, or --resume it" if work.exists()
+                 else f"nothing to resume at {work}")
     os.environ["FREQUENCY_CACHE"] = str(work)                 # before any project module is imported
-    work.mkdir(parents=True)
-    print(f"[snapshot] holdout {a.holdout}; scratch cache {work}")
-    prep = prepare(real, work, a.holdout)
-    print(f"[snapshot] holdout songs removed from every dig input: {len(prep['chosen_ids'])}; "
-          f"reference {prep['reference_songs']} songs, {prep['worlds']} worlds")
-    metrics, awake_s, wall_s = dig(work)
-    prov = freeze(work, out, prep, metrics, awake_s, wall_s, a.allow_degraded)
+    if a.resume:
+        prep = json.loads((work / "snapshot_prep.json").read_text())
+        phases = json.loads((work / "snapshot_phases.json").read_text()) if (work / "snapshot_phases.json").exists() else []
+        print(f"[snapshot] resuming {work} after {len(phases)} run(s)")
+    else:
+        work.mkdir(parents=True)
+        print(f"[snapshot] holdout {a.holdout}; scratch cache {work}")
+        prep, phases = prepare(real, work, a.holdout), []
+        print(f"[snapshot] holdout songs removed from every dig input: {len(prep['chosen_ids'])}; "
+              f"reference {prep['reference_songs']} songs, {prep['worlds']} worlds")
+    dig(work, phases, tries=a.tries, pause_s=a.pause)
+    prov = freeze(work, out, prep, phases, a.allow_degraded)
     if not a.keep_work:
         shutil.rmtree(work, ignore_errors=True)
     print(f"[snapshot] frozen {prov['n_candidates']} candidates ({prov['n_measured']} measured) into {out}")
     print(f"[snapshot] {prov['requests_total']} requests {prov['requests']}; {prov['awake_s'] / 60:.1f} min awake "
-          f"({prov['wall_s'] / 60:.1f} min wall); degraded {prov['degraded']}; clean={prov['clean']}")
+          f"({prov['wall_s'] / 60:.1f} min wall, {prov['runs']} run(s)); degraded {prov['degraded']}; clean={prov['clean']}")
 
 
 if __name__ == "__main__":

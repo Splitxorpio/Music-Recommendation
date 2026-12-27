@@ -107,18 +107,24 @@ def _work_with_pool(work, n_artists=20, missing=0):
     (work / "profile.json").write_text(json.dumps({"clusters": []}))
 
 
-METRICS = {"services": {"deezer": {"requests": 7}, "reccobeats": {"requests": 2}}, "caches": {},
-           "degraded": {"genres": 0, "connections": 0}}
+def phase(deezer=7, reccobeats=2, connections=0, lost=0):
+    return {"attempt": 1, "requests": {"deezer": deezer, "reccobeats": reccobeats}, "caches": {"clips": [3, 4]},
+            "degraded": {"genres": lost, "connections": connections}, "awake_s": 12.3, "wall_s": 15.0,
+            "genres_lost_after": lost, "artists": 20}
+
+
+PHASES = [phase()]
 PREP = {"rule": "newest_lists_only", "chosen_ids": ["a", "b"], "reference_songs": 1, "worlds": 3}
 
 
 def test_freeze_writes_the_pool_and_its_provenance(tmp_path):
     work, out = tmp_path / "w", tmp_path / "pool"
     _work_with_pool(work)
-    prov = sp.freeze(work, out, PREP, METRICS, awake_s=12.3, wall_s=15.0)
+    prov = sp.freeze(work, out, PREP, PHASES)
     assert {p.name for p in out.iterdir()} == set(sp.FROZEN)
     assert json.loads((out / "pool_provenance.json").read_text()) == prov
     assert prov["clean"] is True and prov["requests_total"] == 9 and prov["requests"] == {"deezer": 7, "reccobeats": 2}
+    assert prov["awake_s"] == 12.3 and prov["runs"] == 1 and prov["caches"] == {"clips": {"hits": 3, "misses": 4}}
     assert prov["holdout_rule"] == "newest_lists_only" and prov["holdout_chosen"] == 2
     assert prov["gen_version"] == 1 and prov["scoring_version"] == 1 and prov["git_head"] == "abc"
     assert prov["holdout_ids_digest"] == ev.ids_digest(["b", "a"])         # order does not matter
@@ -131,23 +137,22 @@ def test_a_dig_that_lost_too_many_genres_is_not_frozen_as_clean(tmp_path):
     work, out = tmp_path / "w", tmp_path / "pool"
     _work_with_pool(work, n_artists=20, missing=2)                          # 10% of the measured artists have no genres
     with pytest.raises(SystemExit, match="NOT FROZEN"):
-        sp.freeze(work, out, PREP, METRICS, 1, 1)
+        sp.freeze(work, out, PREP, PHASES)
     assert not out.exists()
-    prov = sp.freeze(work, out, PREP, METRICS, 1, 1, allow_degraded=True)
+    prov = sp.freeze(work, out, PREP, PHASES, allow_degraded=True)
     assert prov["clean"] is False and prov["degraded"]["measured_artists_without_genres"] == 2
     _work_with_pool(tmp_path / "w2", n_artists=40, missing=2)               # 5% exactly is allowed
-    assert sp.freeze(tmp_path / "w2", tmp_path / "pool2", PREP, METRICS, 1, 1)["clean"] is True
+    assert sp.freeze(tmp_path / "w2", tmp_path / "pool2", PREP, PHASES)["clean"] is True
 
 
 def test_lost_connections_count_too(tmp_path):
     work = tmp_path / "w"
     _work_with_pool(work)
-    bad = {**METRICS, "degraded": {"connections": 3}}                       # 3 of 25 seeds
     with pytest.raises(SystemExit, match="NOT FROZEN"):
-        sp.freeze(work, tmp_path / "pool", PREP, bad, 1, 1)
+        sp.freeze(work, tmp_path / "pool", PREP, [phase(connections=3)])          # 3 of 25 seeds
 
 
-def test_the_dig_cannot_reach_spotify(monkeypatch):
+def test_the_dig_cannot_reach_spotify(monkeypatch, tmp_path):
     import candidates
     import spotify_auth
     monkeypatch.setattr(spotify_auth, "client", spotify_auth.client)        # restored by monkeypatch afterwards
@@ -160,5 +165,37 @@ def test_the_dig_cannot_reach_spotify(monkeypatch):
         except RuntimeError as ex:
             seen["blocked"] = str(ex)
     monkeypatch.setattr(candidates, "main", fake_main)
-    sp.dig(Path("."))
+    sp.dig(tmp_path, tries=1)
     assert "never calls Spotify" in seen["blocked"]
+
+
+def test_requests_add_up_over_runs_of_the_dig(tmp_path):
+    work = tmp_path / "w"
+    _work_with_pool(work)
+    prov = sp.freeze(work, tmp_path / "pool", PREP, [phase(deezer=7), phase(deezer=3, reccobeats=1)])
+    assert prov["requests"] == {"deezer": 10, "reccobeats": 3} and prov["runs"] == 2 and prov["awake_s"] == 24.6
+
+
+def test_the_dig_asks_again_after_a_pause_when_musicbrainz_left_genres_missing(tmp_path, monkeypatch):
+    import candidates
+    import spotify_auth
+    monkeypatch.setattr(spotify_auth, "client", spotify_auth.client)
+    monkeypatch.setattr(spotify_auth, "call", spotify_auth.call)
+    work = tmp_path / "w"
+    _work_with_pool(work, n_artists=20, missing=3)
+    runs = []
+
+    def fake_main():                                          # the second run gets MusicBrainz's answers
+        runs.append(1)
+        if len(runs) == 2:
+            (work / "artist_genres.json").write_text(json.dumps({f"Cand {i}": {"rap": 1} for i in range(20)}))
+    monkeypatch.setattr(candidates, "main", fake_main)
+    slept = []
+    phases = sp.dig(work, tries=3, pause_s=7, sleep=slept.append)
+    assert len(runs) == 2 and slept == [7]                    # stops as soon as the genres are in
+    assert [p["genres_lost_after"] for p in phases] == [3, 0]
+    assert json.loads((work / "snapshot_phases.json").read_text()) == phases
+    # one try only: no second run, whatever was lost
+    _work_with_pool(tmp_path / "w2", n_artists=20, missing=3)
+    runs.clear()
+    assert len(sp.dig(tmp_path / "w2", tries=1, sleep=slept.append)) == 1 and len(runs) == 1
