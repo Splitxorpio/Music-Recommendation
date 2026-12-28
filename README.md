@@ -96,6 +96,13 @@ cd frontend && npm ci && npm run build && cd ..
 .venv/bin/python dashboard.py             # http://127.0.0.1:8050
 ```
 
+**Working on the page** (live reload): start the dashboard with your page's address allowed, then the dev server. Without the variable the page loads but starting a re-dig is refused with a 403, because the dashboard only accepts requests from its own page.
+
+```bash
+FREQUENCY_ALLOWED_ORIGINS=http://127.0.0.1:5173 .venv/bin/python dashboard.py
+cd frontend && npm run dev                # http://127.0.0.1:5173 (use the port Vite prints)
+```
+
 **Multi-user server** (accounts, queue, shared measurements): see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ```bash
