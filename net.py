@@ -60,6 +60,10 @@ class ServicePaused(Exception):
         super().__init__(f"{service} asked us to wait {seconds}s")
 
 
+class UnreadableAnswer(RuntimeError):
+    """A provider answered, but not with anything we can read (an error page, a truncated body)."""
+
+
 class _Service:
     def __init__(self, name, rate, concurrency, timeout, window=None, aligned=None, budget=None):
         self.name, self.timeout = name, timeout
@@ -453,8 +457,11 @@ def deezer_json(path, **params):
         r = get("deezer", f"https://api.deezer.com/{path}", params=params or None)
         try:
             j = r.json()
-        except ValueError:
-            return None
+        except ValueError as ex:
+            # Not Deezer's own "not found" (that is JSON with an error object): an error page or a cut-off body.
+            # Returning None here would be remembered as "not found" for a day, so raise and let the caller
+            # treat it as a failed request.
+            raise UnreadableAnswer(f"deezer sent an unreadable answer for {path} (HTTP {r.status_code})") from ex
         err = j.get("error") if isinstance(j, dict) else None
         if not err:
             return j

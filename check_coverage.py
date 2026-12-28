@@ -95,17 +95,33 @@ def fetch_features(ids):
         r.raise_for_status()
         return r.json().get("content", [])
 
+    failed = []
+
     def done(chunk, res, n):
         if isinstance(res, Exception):
             print(f"  batch failed: {res}")
+            failed.append(chunk)
             return
+        from enrich_audio import validate_traits          # lazy: the audio libraries are slow to import
         for f in res:
             m = re.search(r"/track/([A-Za-z0-9]+)", f.get("href") or "")
             if m:
+                problems = validate_traits(f)
+                if problems:                              # an official row with holes would block clip estimation for good
+                    print(f"  [reccobeats] ignored an official row for {m.group(1)}: {'; '.join(problems[:3])}")
+                    net.invalid_response("reccobeats")
+                    continue
                 found[m.group(1)] = f
         P.tick(min(n * BATCH, len(ids)), now=f"{len(found)} songs with official measurements so far")
 
     net.pmap(batch, chunks, workers=4, on_result=done)
+    if failed:
+        # Not the same as "ReccoBeats has no official numbers": these songs were never asked about. They'd be sent
+        # for a clip analysis (the scarce service) as if they had none, so say so in the run report.
+        lost = sum(len(c) for c in failed)
+        net.degraded("official_library", lost)
+        print(f"  !! ReccoBeats did not answer for {lost} of {len(ids)} songs; they are asked again on the next run")
+        P.fact(f"The official measurements didn't arrive for {lost} of your songs this time; the next run asks again.", key="official-lookup")
     return found
 
 

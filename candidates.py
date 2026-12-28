@@ -26,12 +26,14 @@ import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
+import requests
 
 import deezer
 import net
 import progress as P
-from artist_genres import genres_for, key, mb_try, note_outage, resolve_isrcs
-from enrich_audio import PREVIEWS, analyse_clip, bass_from_clip, fetch_clip, norm
+from artist_genres import MB_PAUSE_S as MB_PAUSE_MAX
+from artist_genres import genres_for, key, mb_try, note_outage, pause_remaining, resolve_isrcs
+from enrich_audio import PREVIEWS, analyse_clip, bass_from_clip, fetch_clip, norm, validate_traits
 from recommend import SCORING_VERSION, score_all, total
 import spotify_links
 from taste_profile import SOURCE_WEIGHT
@@ -94,7 +96,8 @@ def pool_meta(cands):
             "written": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "n_candidates": len(cands), "n_measured": sum(bool(c.get("measured")) for c in cands.values()),
             # artists MusicBrainz could not be asked about in THIS process (an outage); a resumed dig only counts its own
-            "genres_degraded": deg.get("genres", 0), "connections_degraded": deg.get("connections", 0)}
+            "genres_degraded": deg.get("genres", 0), "connections_degraded": deg.get("connections", 0),
+            "deezer_degraded": deg.get("deezer", 0), "official_lookups_degraded": deg.get("official_lookups", 0)}
 
 
 def save_candidates(cands):
@@ -112,10 +115,46 @@ def save_dz():
     deezer.save()
 
 
-def fan(fn, items, workers=16):
-    """Fetch concurrently, hand back results in the original order (exceptions become None)."""
+class DigIncomplete(RuntimeError):
+    """Too many Deezer requests failed for the pool to mean anything. Raised before anything is saved as a
+    finished pool, so a resumed run asks again instead of keeping a hollow one (N-15)."""
+
+
+MAX_FAILED_SHARE = 0.20       # chosen, not measured (N-16): more than this share of the dig's Deezer requests failing stops it
+MIN_FAILED = 3                # ...and only once at least this many failed, so one or two blips never stop a small dig
+
+
+class Health:
+    """Counts the Deezer requests one dig asked for and how many failed (after net.py's retries were spent)."""
+    def __init__(self):
+        self.asked = self.failed = 0
+        self.first = None
+        self._lock = threading.Lock()
+
+    def note(self, results):
+        bad = [r for r in results if isinstance(r, Exception)]
+        with self._lock:
+            self.asked += len(results)
+            self.failed += len(bad)
+            if bad and self.first is None:
+                self.first = f"{type(bad[0]).__name__}: {bad[0]}"
+        if bad:
+            net.degraded("deezer", len(bad))
+
+    def check(self):
+        if self.failed >= MIN_FAILED and self.failed / max(1, self.asked) > MAX_FAILED_SHARE:
+            raise DigIncomplete(f"Deezer did not answer {self.failed} of {self.asked} requests ({self.first}). "
+                                f"The pool was not saved as finished; run it again to carry on, answers already "
+                                f"received are kept.")
+
+
+def fan(fn, items, workers=16, health=None):
+    """Fetch concurrently, hand back results in the original order (exceptions become None).
+    health: a Health, to count the failures (the dig stops if too many; see DigIncomplete)."""
     items = list(items)
     res = net.pmap(lambda k: fn(items[k]), range(len(items)), workers=workers)
+    if health is not None:
+        health.note([res[k] for k in range(len(items))])
     return [None if isinstance(res[k], Exception) else res[k] for k in range(len(items))]
 
 
@@ -154,6 +193,7 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
     """mbids / rel_cache / recco_cache: pass dicts to use another store (the multi-user worker reads them from
     PostgreSQL and saves what this adds); None reads the cache files, as the single-user pipeline does."""
     _dig["date"] = time.strftime("%Y-%m-%d")
+    health = Health()
     lib_isrcs, lib_names, known, share, by_artist = library(enriched, features, isrc_map)
     seeds = sorted(share, key=lambda a: -share[a])[:N_SEEDS]
     artist_links = defaultdict(list)   # deezer artist id -> [{via, type, strength}]
@@ -208,7 +248,7 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
     mb_pool = ThreadPoolExecutor(max_workers=1)
     mb_future = mb_pool.submit(relations)
 
-    found = fan(lambda s: deezer_artist(s, by_artist.get(s, [])), seeds)
+    found = fan(lambda s: deezer_artist(s, by_artist.get(s, [])), seeds, health=health)
     seed_dz = {}
     for s, d in zip(seeds, found):
         if d:
@@ -219,7 +259,7 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
     # Close: related artists + radio + the seeds' own unheard songs (fetched together, applied in order)
     pages = fan(lambda s: (dz(f"artist/{seed_dz[s]['id']}/related", limit=RELATED_PER_SEED),
                            dz(f"artist/{seed_dz[s]['id']}/radio", limit=RADIO_PER_SEED),
-                           dz(f"artist/{seed_dz[s]['id']}/top", limit=KNOWN_TOP)), list(seed_dz))
+                           dz(f"artist/{seed_dz[s]['id']}/top", limit=KNOWN_TOP)), list(seed_dz), health=health)
     for n_seed, (s, got) in enumerate(zip(seed_dz, pages), 1):
         P.tick(n_seed, len(seed_dz), now=f"flipping through the {s} section")
         related, radio, top = got or (None, None, None)
@@ -245,7 +285,7 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
     mb_pool.shutdown()
     pairs = [(s, (rel.get("artist") or {}).get("name")) for s in seeds for rel in rels.get(s, {}).get("relations", [])]
     pairs = [(s, o) for s, o in pairs if o and key(o) != key(s)]
-    searched = fan(lambda o: dz("search/artist", q=o), sorted({o for _, o in pairs}))
+    searched = fan(lambda o: dz("search/artist", q=o), sorted({o for _, o in pairs}), health=health)
     by_name = dict(zip(sorted({o for _, o in pairs}), searched))
     for s, other in pairs:
         hits = [a for a in (by_name.get(other) or {}).get("data", []) if key(a["name"]) == key(other)]
@@ -259,7 +299,7 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
     # Two steps out: related artists of the strongest close artists
     strongest = sorted((a for a in close_artists if key(artist_info.get(a, "")) not in known),
                        key=lambda a: -sum(l["strength"] for l in artist_links[a]))[:FAR_FROM]
-    far_pages = fan(lambda y: dz(f"artist/{y}/related", limit=FAR_RELATED), strongest)
+    far_pages = fan(lambda y: dz(f"artist/{y}/related", limit=FAR_RELATED), strongest, health=health)
     for y, page in zip(strongest, far_pages):
         sy = sum(l["strength"] for l in artist_links[y])
         via = max(artist_links[y], key=lambda l: l["strength"])["via"]
@@ -275,7 +315,7 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
     seed_keys = {key(s) for s in seeds}
     targets = [a_id for a_id in artist_links
                if key(artist_info.get(a_id, "")) not in known and key(artist_info.get(a_id, "")) not in seed_keys]
-    tops = fan(lambda a_id: dz(f"artist/{a_id}/top", limit=TOP_PER_NEW_ARTIST), targets)
+    tops = fan(lambda a_id: dz(f"artist/{a_id}/top", limit=TOP_PER_NEW_ARTIST), targets, health=health)
     for a_id, page in zip(targets, tops):
         hop = 1 if a_id in close_artists else 2
         for t in (page or {}).get("data", []):
@@ -306,7 +346,7 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
         save("recco_suggestions.json", recco_cache)
     picks = [(cl, t) for cl, r in zip(profile["clusters"] if profile else [], suggestions)
              for t in (r or {}).get("content", []) if t.get("isrc") and t["isrc"] not in lib_isrcs]
-    looked = fan(lambda ct: dz(f"track/isrc:{ct[1]['isrc']}"), picks)
+    looked = fan(lambda ct: dz(f"track/isrc:{ct[1]['isrc']}"), picks, health=health)
     for (cl, _), d in zip(picks, looked):
         if d:
             a = (d.get("artist") or {}).get("name", "")
@@ -321,6 +361,7 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
     order = list(cand)
     details = net.pmap(lambda cid: dz(f"track/{cand[cid]['deezer_id']}"), order, workers=16,
                        on_result=lambda cid, _, n: n % 25 == 0 and P.tick(n, now=f"checking {cand[cid]['title']} — {cand[cid]['artist']} isn't already yours"))
+    health.note([details[cid] for cid in order])
     out, seen = {}, {}
     for cid in order:
         c, d = cand[cid], details[cid]
@@ -340,7 +381,8 @@ def gather(enriched, features, isrc_map, profile, use_relations=True, mbids=None
             del out[seen[dup]]
         seen[dup] = cid
         out[cid] = c
-    save_dz()
+    save_dz()                                         # what Deezer did answer is kept, even if the pool is refused below
+    health.check()
     return out
 
 
@@ -366,33 +408,67 @@ def official_features(cands):
     def batch(chunk):
         r = net.get("reccobeats", f"{RECCO}/audio-features", params={"ids": ",".join(chunk)})
         return r.json().get("content", []) if r.ok else None
+    unasked = set()                                    # songs in a batch that failed: not "no official data", just unknown
     for chunk, res in zip(chunks, fan(batch, chunks, workers=4)):
         if res is None:
-            continue                                   # failed batch: ask again next time
-        got = {f["isrc"]: f for f in res if f.get("isrc")}
+            unasked.update(chunk)                      # failed batch: ask again next time
+            continue
+        got = {}
+        for f in res:
+            if not f.get("isrc"):
+                continue
+            problems = validate_traits(f)
+            if problems:                               # treated as "no official numbers", never stored as if usable
+                print(f"  [reccobeats] ignored an official row for {f['isrc']}: {'; '.join(problems[:3])}")
+                net.invalid_response("reccobeats")
+                continue
+            got[f["isrc"]] = f
         for code in chunk:
             store[code] = {"t": now, "v": got.get(code)}
     save("official_store.json", store)
+    lost = 0
     for c in pending:
-        f = (store.get(c["isrc"]) or {}).get("v")
+        rec = store.get(c["isrc"])
+        if rec is None and c["isrc"] in unasked:
+            # Leave "features" unset so the next run looks again. Marking it no_data here would be kept forever
+            # and would spend one of ReccoBeats' scarce clip analyses on a song it may well have official numbers for.
+            c["feature_source"], c["lookup_failed"] = "no_data", True
+            lost += 1
+            continue
+        c.pop("lookup_failed", None)
+        f = (rec or {}).get("v")
         c["features"], c["feature_source"] = (f, "official") if f else (None, "no_data")
+    if lost:
+        net.degraded("official_lookups", lost)
+        print(f"  !! ReccoBeats did not answer for {lost} songs; they are asked again next run and get no clip analysis now")
     print(f"[official] {sum(c['feature_source'] == 'official' for c in cands.values())}/{len(cands)} have official values "
           f"({len(codes)} looked up, {len(pending) - len(codes)} remembered)")
 
 
-def candidate_genres(chosen, mbids, genres):
-    """Genres for the chosen candidates' artists, batched (see artist_genres)."""
-    need = [c for c in chosen if c["artist"] not in genres]
-    if not need:
+GENRE_RETRY_ROUNDS = 3              # after an outage, ask again for the artists that were skipped, this many times
+
+
+def candidate_genres(chosen, mbids, genres, sleep=time.sleep):
+    """Genres for the chosen candidates' artists, batched (see artist_genres). Artists MusicBrainz couldn't be
+    asked about are asked again once its pause is over (up to GENRE_RETRY_ROUNDS times), so a short outage
+    costs a short wait in this background step, not a missing genre until the next run (N-20)."""
+    todo = [c for c in chosen if c["artist"] not in genres]
+    if not todo:
         return
-    # runs in the background during the new-songs stage: it must not overwrite that stage's counter
-    failed = set()                      # artists MusicBrainz couldn't be asked about (an outage): not "no genres"
-    missing = resolve_isrcs([([c["artist"]], c["isrc"]) for c in need], mbids, report=False, failed=failed)
-    known = {c["artist"]: mbids[c["artist"]] for c in need if c["artist"] in mbids}
-    genres_for(known, genres, report=False, failed=failed)
-    for name in missing:
-        if name not in failed:          # a real "not found" is remembered as empty; an outage is retried next run
-            genres.setdefault(name, {})
+    failed = set()
+    for attempt in range(GENRE_RETRY_ROUNDS + 1):
+        # runs in the background during the new-songs stage: it must not overwrite that stage's counter
+        failed = set()                  # artists MusicBrainz couldn't be asked about (an outage): not "no genres"
+        missing = resolve_isrcs([([c["artist"]], c["isrc"]) for c in todo], mbids, report=False, failed=failed)
+        known = {c["artist"]: mbids[c["artist"]] for c in todo if c["artist"] in mbids}
+        genres_for(known, genres, report=False, failed=failed)
+        for name in missing:
+            if name not in failed:      # a real "not found" is remembered as empty; an outage is retried next run
+                genres.setdefault(name, {})
+        todo = [c for c in todo if c["artist"] in failed and c["artist"] not in genres]
+        if not todo or attempt == GENRE_RETRY_ROUNDS:
+            break
+        sleep(min(MB_PAUSE_MAX, pause_remaining()) + 1)
     note_outage("genres", {n for n in failed if n not in genres})
 
 
@@ -419,11 +495,22 @@ def measure_clip(c):
         url = preview_url(c)
         if not url:
             return None, None
-        fetch_clip(path, url, "deezer_cdn")
+        try:
+            fetch_clip(path, url, "deezer_cdn")
+        except requests.HTTPError as ex:
+            # Deezer's links are signed and can stop working before their stated expiry (403 seen in long runs, N-12):
+            # ask for a fresh one once before giving up on the song for this run.
+            if ex.response is None or ex.response.status_code >= 500:
+                raise
+            fresh = (deezer.get(f"track/{c['deezer_id']}", fresh=True) or {}).get("preview")
+            if not fresh or fresh == url:
+                raise
+            net.cache_hit("clip_link_refreshed")
+            fetch_clip(path, fresh, "deezer_cdn")
     else:
         net.cache_hit("clips")
     bass = c.get("bass") or bass_from_clip(path)
-    est = analyse_clip(path) if c["feature_source"] == "no_data" else None
+    est = analyse_clip(path) if c["feature_source"] == "no_data" and not c.get("lookup_failed") else None
     if est:
         net.analysed("new_songs", c["id"])
     with _mlock:
@@ -431,10 +518,14 @@ def measure_clip(c):
     return bass, est
 
 
-def stage2(cands, profile):
-    official_features(cands)
-    save_candidates(cands)
-
+def pick_for_measuring(cands, profile):
+    """The songs to measure fully: the best STAGE2_PER_BUCKET of each mode by pre-score. Chosen once per pool and
+    remembered on the candidates (`picked`): choosing again on a resumed or repeated run would pick a different set,
+    because the pre-score changes once estimates exist (360 songs became 393, N-19)."""
+    chosen = [c for c in cands.values() if c.get("picked")]
+    if chosen:
+        print(f"  resuming with the {len(chosen)} songs picked earlier")
+        return chosen
     # Pre-score with what we know so far, then fully measure the best of each mode.
     scored = {c["id"]: c for c in score_all(cands, profile)}
     def pre(c):
@@ -445,11 +536,20 @@ def stage2(cands, profile):
     buckets = defaultdict(list)
     for c in cands.values():
         buckets["known" if c["mode"] == "known" else f"new-hop{c['hop']}"].append(c)
-    chosen = []
     for b, items in buckets.items():
         items.sort(key=lambda c: -pre(c))
         chosen += items[:STAGE2_PER_BUCKET]
         print(f"  {b}: {len(items)} candidates, measuring top {min(len(items), STAGE2_PER_BUCKET)}")
+    for c in chosen:
+        c["picked"] = True
+    return chosen
+
+
+def stage2(cands, profile):
+    official_features(cands)
+    save_candidates(cands)
+    chosen = pick_for_measuring(cands, profile)
+    save_candidates(cands)                                # so a crash right now still resumes with this list
 
     global _measured
     _measured = load("song_measurements.json", {})
@@ -467,6 +567,7 @@ def stage2(cands, profile):
             P.tick(n, now=f"auditioned {c['title']} — {c['artist']}")
             if isinstance(res, Exception):
                 print(f"  skipped {c['title']} - {c['artist']}: {res}")
+                net.degraded("clips")                  # left unmeasured: the next run tries this song again
                 return
             bass, est = res
             if bass:
