@@ -19,6 +19,7 @@ import numpy as np
 
 import net
 import progress as P
+from enrich_audio import analyse_clip
 
 from config import CACHE, ROOT
 PREVIEWS = CACHE / "previews"
@@ -43,8 +44,9 @@ def save(name, obj):
 
 
 def analyse(clip, mime):
-    r = net.post("reccobeats_upload", ANALYSE, files={"audioFile": (clip.name, clip.read_bytes(), mime)})
-    return r.json() if r.status_code == 200 else None
+    """The ReccoBeats analysis of a clip, or None. Goes through the same check as every other analysis
+    (enrich_audio.analyse_clip): a partial or out-of-range answer must never become a calibration pair (N-3)."""
+    return analyse_clip(clip, mime)
 
 
 def collect_pairs(enriched, official):

@@ -35,6 +35,7 @@ def _lookup_key(ids: dict) -> str | None:
 
 def official(track_ids, progress=lambda n, total: None) -> dict[int, dict]:
     """Official ReccoBeats values for the tracks that have them ({track_id: values}); stores new ones."""
+    import enrich_audio
     import net
     track_ids = list(track_ids)
     with db.system() as cur:
@@ -57,6 +58,10 @@ def official(track_ids, progress=lambda n, total: None) -> dict[int, dict]:
         if r.ok:
             got = {}
             for f in r.json().get("content", []):
+                problems = enrich_audio.validate_traits(f)
+                if problems:                           # an empty or partial official row must not block clip estimation (N-2)
+                    net.invalid_response("reccobeats")
+                    continue
                 sid = (f.get("href") or "").rstrip("/").split("/")[-1]
                 if sid:
                     got[f"sp:{sid}"] = f

@@ -248,3 +248,56 @@ def test_a_retired_poisoned_row_is_replaced_by_a_good_measurement(monkeypatch, j
     measure.run_measure_track({"payload": {"track_id": t}})
     current = [r for r in rows(t) if r["superseded_at"] is None]
     assert len(current) == 1 and current[0]["values"] == GOOD
+
+
+# ── N-2 / N-3: the other places provider values come in ──
+
+def test_validator_can_check_only_some_traits():
+    no_tempo = {k: v for k, v in GOOD.items() if k != "tempo"}
+    assert enrich_audio.validate_traits(no_tempo)                                       # tempo is required by default
+    assert enrich_audio.validate_traits(no_tempo, keys=[k for k in GOOD if k != "tempo"]) == []
+    assert enrich_audio.validate_traits({**no_tempo, "energy": 3}, keys=["energy"])
+
+
+def test_calibration_never_receives_a_partial_analysis(monkeypatch, clip):
+    import calibrate
+    answer(monkeypatch, {"energy": 0.5})                                                # what a poisoned answer looks like
+    assert calibrate.analyse(clip, "audio/mpeg") is None
+    answer(monkeypatch, GOOD)
+    assert calibrate.analyse(clip, "audio/mpeg") == GOOD
+
+
+class OkResponse(FakeResponse):
+    ok = True
+
+
+def official_answer(monkeypatch, row):
+    monkeypatch.setattr(net, "get", lambda *a, **k: OkResponse({"content": [row]}))
+
+
+def official_track(name):
+    with db.system() as cur:
+        t = catalog.resolve_track(cur, title=name, artists=["Artist"], ids={"spotify": f"sp-{name}"}, source="t")
+    return t, f"https://open.spotify.com/track/sp-{name}"
+
+
+def test_partial_official_row_is_not_stored_so_the_song_can_still_be_estimated(monkeypatch):
+    t, href = official_track("PartialOfficial")
+    official_answer(monkeypatch, {"href": href, "energy": 0.5})                         # holes: would have blocked estimation forever
+    assert measure.official([t]) == {}
+    assert rows(t, "official") == []
+    assert t in measure.missing([t])
+
+
+def test_complete_official_row_is_still_stored(monkeypatch):
+    t, href = official_track("CompleteOfficial")
+    official_answer(monkeypatch, {"href": href, "id": "r1", **GOOD})
+    assert measure.official([t])[t]["energy"] == GOOD["energy"]
+    assert len(rows(t, "official")) == 1
+
+
+def test_legacy_import_skips_rows_with_holes():
+    from frequency import legacy_import
+    assert legacy_import._usable({**GOOD, "key": 5, "mode": 1})
+    assert not legacy_import._usable({})
+    assert not legacy_import._usable(corrupt(energy=None))

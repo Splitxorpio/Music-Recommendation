@@ -4,14 +4,20 @@ from conftest import make_user
 from frequency import catalog, db, legacy_import, userdata
 
 
+def _full(**kw):
+    """A complete set of traits, as a real provider row has (rows with holes are refused on import)."""
+    return {"acousticness": 0.2, "danceability": 0.6, "energy": 0.8, "instrumentalness": 0.0, "liveness": 0.1,
+            "loudness": -6.0, "speechiness": 0.05, "valence": 0.4, "tempo": 120, **kw}
+
+
 def _cache(tmp_path):
     c = tmp_path / "cache"
     c.mkdir()
     files = {
         "tracks.json": {"sp1": {"name": "One", "artists": ["A"], "sources": ["saved", "top_short_term"], "isrc": "QZ1"},
                         "sp2": {"name": "Two", "artists": ["B", "A"], "sources": ["recent"], "isrc": "QZ2"}},
-        "features.json": {"sp1": {"energy": 0.8, "tempo": 120, "isrc": "QZ1"}},
-        "estimated_features.json": {"sp2": {"energy": 0.4, "tempo": 90}},
+        "features.json": {"sp1": {**_full(), "isrc": "QZ1"}},
+        "estimated_features.json": {"sp2": _full(energy=0.4, tempo=90)},
         "deezer_matches.json": {"sp2": {"source": "deezer", "isrc": "QZ2"}},
         "bass.json": {"sp1": {"low_end_share": 0.3}, "sp2": {"low_end_share": 0.5}},
         "artist_mbids.json": {"A": "11111111-1111-1111-1111-111111111111"},
@@ -48,3 +54,11 @@ def test_import_is_faithful_flagged_and_idempotent(tmp_path):
         lib = userdata.library(cur)
         t1 = next(t for t, s in lib.items() if "saved" in s)
         assert lib[t1] == {"saved": 1.0, "top_short_term": 3.0}
+
+
+def test_rows_with_holes_are_not_imported_as_measurements(tmp_path):
+    make_user("me@x.com")
+    cache, model = _cache(tmp_path)
+    (cache / "features.json").write_text(json.dumps({"sp1": {"energy": 0.8, "tempo": 120, "isrc": "QZ1"}}))   # partial
+    s = legacy_import.run("me@x.com", cache, model, verbose=False)
+    assert s["official"] == 0 and s["rejected"] == 1 and s["estimates"] == 1

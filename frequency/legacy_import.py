@@ -16,6 +16,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from enrich_audio import TRAIT_RANGES, validate_traits
+
 from . import catalog, db, userdata
 from .settings import ROOT
 
@@ -31,6 +33,11 @@ def _load(cache: Path, name, default):
 
 def _traits(f):
     return {k: f[k] for k in TRAITS if f.get(k) is not None}
+
+
+def _usable(f):
+    """Only complete, in-range values are imported: a partial row would stand in for a real measurement (N-3)."""
+    return not validate_traits(f)
 
 
 def import_calibration(cur, cache: Path, model_path: Path) -> int | None:
@@ -66,7 +73,7 @@ def run(email: str, cache: Path, model_path: Path, verbose=True) -> dict:
     mbids = _load(cache, "artist_mbids.json", {})
     genres = _load(cache, "artist_genres.json", {})
     pairs = _load(cache, "calibration_pairs.json", {})
-    stats = {"tracks": 0, "official": 0, "estimates": 0, "bass": 0, "artists_with_genres": 0, "calibration_pairs": 0}
+    stats = {"tracks": 0, "official": 0, "estimates": 0, "bass": 0, "artists_with_genres": 0, "calibration_pairs": 0, "rejected": 0}
 
     with db.system() as cur:
         cur.execute("SELECT id FROM users WHERE lower(email) = lower(%s)", (email,))
@@ -83,12 +90,16 @@ def run(email: str, cache: Path, model_path: Path, verbose=True) -> dict:
             sid_to_track[sid] = tid
             stats["tracks"] += 1
             have = catalog.current_measurements(cur, [tid]).get(tid, {})
-            if sid in features and "official" not in have:
+            if sid in features and not _usable(features[sid]):
+                stats["rejected"] += 1
+            elif sid in features and "official" not in have:
                 catalog.record_measurement(cur, tid, "official", "reccobeats", _traits(features[sid]),
                                            confidence="official", flags=["legacy_import"],
                                            provenance={"from": "cache/features.json"})
                 stats["official"] += 1
-            if sid in estimates and "clip_estimate" not in have:
+            if sid in estimates and not _usable(estimates[sid]):
+                stats["rejected"] += 1
+            elif sid in estimates and "clip_estimate" not in have:
                 src = "deezer" if sid in deezer_m and deezer_m[sid] else "itunes" if itunes_m.get(sid) else None
                 catalog.record_measurement(cur, tid, "clip_estimate", "reccobeats_analysis", _traits(estimates[sid]),
                                            clip_source=src, confidence="unvalidated", flags=["legacy_import"],
@@ -105,7 +116,10 @@ def run(email: str, cache: Path, model_path: Path, verbose=True) -> dict:
                 catalog.set_artist_genres(cur, aid, "legacy_cache", g)
                 stats["artists_with_genres"] += 1
         for sid, p in pairs.items():
-            if sid in sid_to_track:
+            keys = [k for k in TRAIT_RANGES if k != "tempo"]          # pairs leave tempo out (see calibrate.TRAITS)
+            if sid in sid_to_track and (validate_traits(p.get("official"), keys) or validate_traits(p.get("clip"), keys)):
+                stats["rejected"] += 1
+            elif sid in sid_to_track:
                 cur.execute("""INSERT INTO calibration_pairs (track_id, clip_source, official, clip, origin)
                                VALUES (%s, %s, %s, %s, 'legacy') ON CONFLICT DO NOTHING""",
                             (sid_to_track[sid], p["source"], db.jsonb(p["official"]), db.jsonb(p["clip"])))

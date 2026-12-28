@@ -273,12 +273,15 @@ TRAIT_RANGES = {"acousticness": (0.0, 1.0), "danceability": (0.0, 1.0), "energy"
                 "valence": (0.0, 1.0), "loudness": (-60.0, 5.0), "tempo": (0.0, 250.0)}
 
 
-def validate_traits(values):
-    """Why a set of trait values can't be used: a list of problems, empty when it's fine."""
+def validate_traits(values, keys=None):
+    """Why a set of trait values can't be used: a list of problems, empty when it's fine.
+    keys: check only these traits (e.g. calibration pairs leave tempo out); default is all nine."""
     if not isinstance(values, dict):
         return [f"not an object ({type(values).__name__})"]
     problems = []
     for k, (lo, hi) in TRAIT_RANGES.items():
+        if keys is not None and k not in keys:
+            continue
         v = values.get(k)
         if v is None:
             problems.append(f"{k} missing")
@@ -291,11 +294,11 @@ def validate_traits(values):
     return problems
 
 
-def analyse_clip(clip):
+def analyse_clip(clip, mime=None):
     """ReccoBeats measures the clip (upload + analysis, ~2 s). None if it couldn't, or if the answer fails
     validation (an unusable answer is never returned, so nothing downstream can store it; a burst of them
     pauses the service via net.invalid_response)."""
-    mime = "audio/mpeg" if clip.suffix == ".mp3" else "audio/mp4"
+    mime = mime or ("audio/mpeg" if clip.suffix == ".mp3" else "audio/mp4")
     r = net.post("reccobeats_upload", ANALYSE, files={"audioFile": (clip.name, clip.read_bytes(), mime)})
     if r.status_code != 200:
         return None
