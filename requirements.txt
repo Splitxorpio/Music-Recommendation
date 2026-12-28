@@ -5,6 +5,11 @@ python-dotenv==1.2.4
 librosa==1.0.0
 numpy==2.5.3
 scikit-learn==1.9.1
+# Pulled in by librosa but pinned to what the project is tested with: a fresh install used to pick up numba 0.68.1
+# while the tested environment had 0.68.0 (QA-4). librosa's beat tracking already crashes under numba on Python 3.14.
+numba==0.68.0
+llvmlite==0.50.0
+scipy==1.18.1
 # Multi-user backend (frequency/)
 psycopg[binary,pool]==3.3.6
 psycopg-pool==3.3.3
