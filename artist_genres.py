@@ -48,7 +48,10 @@ def mb_get(path, params):
     if r.status_code == 404:
         return None
     r.raise_for_status()
-    return r.json()
+    try:
+        return r.json()
+    except ValueError as ex:                           # an error page or a cut-off body: an outage, not a bug
+        raise requests.exceptions.JSONDecodeError(str(ex), "", 0) from ex
 
 
 # ── MusicBrainz being down must not end the run ──
@@ -59,16 +62,21 @@ def mb_get(path, params):
 # costs several seconds of retries) and every lookup in between is skipped the same way; then one request is let
 # through, and a single further failure closes it again (so a long-running worker recovers by itself).
 MB_GIVE_UP = 3
-MB_PAUSE_S = 300
-_state = {"fails": 0, "down_until": 0.0, "warned": set(), "affected": {}}
+MB_PAUSE_S = 300                                       # the longest pause
+# The first pause is short, so a brief blip costs seconds, not minutes (N-20); each pause that fails again is longer,
+# up to MB_PAUSE_S. A request that gets through resets it.
+MB_PAUSE_LADDER = (30, 60, 120, MB_PAUSE_S)
+_state = {"fails": 0, "down_until": 0.0, "trips": 0, "warned": set(), "affected": {}}
 _slock = threading.Lock()
-OUTAGE = (requests.RequestException, net.ServicePaused, ValueError)
+# Deliberately not ValueError: a bug in our own code that raises one would be reported as "MusicBrainz is down"
+# (QA-3). An unreadable body is turned into a RequestException in mb_get instead.
+OUTAGE = (requests.RequestException, net.ServicePaused)
 
 
 def reset_run_state():
     """Forget this run's outage bookkeeping (a new run, or a test)."""
     with _slock:
-        _state.update(fails=0, down_until=0.0, warned=set(), affected={})
+        _state.update(fails=0, down_until=0.0, trips=0, warned=set(), affected={})
 
 
 def _is_down():
@@ -76,14 +84,22 @@ def _is_down():
         return time.monotonic() < _state["down_until"]
 
 
+def pause_remaining():
+    """Seconds until MusicBrainz is asked again (0 when it isn't paused)."""
+    with _slock:
+        return max(0.0, _state["down_until"] - time.monotonic())
+
+
 def _count_failure(ex):
     with _slock:
         _state["fails"] += 1
         if _state["fails"] >= MB_GIVE_UP:
-            _state["down_until"] = time.monotonic() + MB_PAUSE_S
+            pause = MB_PAUSE_LADDER[min(_state["trips"], len(MB_PAUSE_LADDER) - 1)]
+            _state["trips"] += 1
+            _state["down_until"] = time.monotonic() + pause
             _state["fails"] = MB_GIVE_UP - 1                   # after the pause one failure is enough to close it again
             print(f"[musicbrainz] requests keep failing ({type(ex).__name__}); skipping MusicBrainz for "
-                  f"{MB_PAUSE_S // 60} minutes")
+                  f"{pause} seconds")
 
 
 def mb_try(path, params):
@@ -97,6 +113,7 @@ def mb_try(path, params):
         return None, False
     with _slock:
         _state["fails"] = 0
+        _state["trips"] = 0
     return data, True
 
 

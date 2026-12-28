@@ -92,6 +92,7 @@ def mb(tmp_path, monkeypatch):
     monkeypatch.setattr(AG, "ARTIST_BATCH", 10)
     monkeypatch.setattr(AG, "NAME_BATCH", 10)
     monkeypatch.setattr(AG, "_vocab", None)
+    monkeypatch.setattr(candidates, "GENRE_RETRY_ROUNDS", 0)       # these tests are about one pass; the retry has its own tests
     facts = []
     monkeypatch.setattr(P, "fact", lambda text, key=None: facts.append((key, text)))
     for f in ("stage", "tick", "finish"):
@@ -313,3 +314,54 @@ def test_shared_catalogue_real_unknown_is_still_remembered(mb, library):
     mb.unknown = {NAMES[0]}
     stats = mu_genres.ensure(library.values())
     assert stats["unknown"] == 1 and provider_cache.fresh("mb_artist_unknown", str(library[NAMES[0]]), 86400)
+
+
+# ── N-20: a short outage costs seconds; skipped artists are asked again ──
+
+def test_pause_grows_with_each_failed_attempt_and_resets_on_success(mb):
+    waits = []
+    for n in range(5):
+        for _ in range(AG.MB_GIVE_UP if n == 0 else 1):                       # after a pause one failure closes it again
+            AG._count_failure(requests.ConnectionError("down"))
+        waits.append(round(AG.pause_remaining()))
+        AG._state["down_until"] = 0.0                                         # the pause has passed
+    assert waits == [30, 60, 120, 300, 300]
+    mb.mode = {"rels": "ok"}
+    assert AG.mb_try("artist/" + MBID[NAMES[0]], {"inc": "artist-rels"})[1] is True
+    assert AG._state["trips"] == 0
+
+
+def test_candidate_genres_asks_again_after_the_pause_and_recovers(mb, monkeypatch):
+    monkeypatch.setattr(candidates, "GENRE_RETRY_ROUNDS", 3)
+    mbids, genres = {}, {}
+    mb.fail_calls = {"recording": {2}, "genres_batch": {1}}                   # the same outage as the one-pass test
+    slept = []
+    candidates.candidate_genres(chosen_songs(), mbids, genres, sleep=slept.append)
+    assert len(genres) == N and all(g == {"trap": 5} for g in genres.values())
+    assert slept and net._degraded.get("genres", 0) == 0                      # recovered inside this run: nothing is reported lost
+
+
+def test_candidate_genres_gives_up_after_the_retry_rounds(mb, monkeypatch):
+    monkeypatch.setattr(candidates, "GENRE_RETRY_ROUNDS", 2)
+    mb.mode = {k: "503" for k in ("recording", "genres_batch", "genre")}
+    slept = []
+    candidates.candidate_genres(chosen_songs(), {}, {}, sleep=slept.append)    # (must not raise or loop forever)
+    assert len(slept) == 2 and net._degraded["genres"] == N
+
+
+# ── QA-3: only "MusicBrainz didn't answer" is an outage ──
+
+def test_a_bug_in_our_own_code_is_not_reported_as_an_outage(mb, monkeypatch):
+    def broken(*a, **k):
+        raise ValueError("our own mistake")
+    monkeypatch.setattr(net, "get", broken)
+    with pytest.raises(ValueError):
+        AG.mb_try("artist", {"query": "x"})
+
+
+def test_an_unreadable_body_is_still_an_outage(mb, monkeypatch):
+    class Bad(Resp):
+        def json(self):
+            raise ValueError("Expecting value")
+    monkeypatch.setattr(net, "get", lambda *a, **k: Bad({}))
+    assert AG.mb_try("artist", {"query": "x"}) == (None, False)
