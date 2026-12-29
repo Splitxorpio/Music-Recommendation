@@ -73,7 +73,7 @@ def score_all(cands, profile=None, artist_genres=None, calibration=None):
     artist_genres = artist_genres if artist_genres is not None else load("artist_genres.json", {})
     calibration = calibration if calibration is not None else load("calibration_model.json", {})
     mine = genre_vector(profile["overall"]["top_genres"])
-    # Case-insensitive lookup: Deezer says "SLAYR" where MusicBrainz says "slayr".
+    # Case-insensitive lookup: Deezer says "ARTIST" where MusicBrainz says "artist".
     by_key = {}
     for name, g in artist_genres.items():
         if g or key(name) not in by_key:

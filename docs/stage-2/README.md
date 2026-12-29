@@ -22,7 +22,7 @@ Nothing is pushed or merged to `main`; `stage-1-foundation` is also still unmerg
 | N-4 (new) | **Done** | e2e fixtures no longer leak worker processes. |
 
 ### What changed in the product
-- Each recommendation now shows why it sounds like your music, in your own terms: `Because you play slayr · fits your "dark, produced, bass-heavy" side · like "On Your Own" by Lil Tecca - same bass, same danceability · 118 BPM, heavy bass`. On your real cache all 25 current top picks name a real library song. Tiles are about 15 px taller per row (N-9); the grid still fits on one screen at the sizes the Frontend agent checked.
+- Each recommendation now shows why it sounds like your music, in your own terms: `Because you play Artist A · fits your "dark, produced, bass-heavy" side · like "Song X" by Artist B - same bass, same danceability · 118 BPM, heavy bass`. On your real cache all 25 current top picks name a real library song. Tiles are about 15 px taller per row (N-9); the grid still fits on one screen at the sizes the Frontend agent checked.
 - A bad ReccoBeats answer can no longer become a permanent "estimate". All 163 of your stored estimates pass the new check, so it costs no coverage.
 - A MusicBrainz outage no longer kills a dig; the run says it was partial and the next run asks again.
 - Another web page can no longer start a re-dig on your local dashboard.

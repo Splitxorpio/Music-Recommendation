@@ -75,7 +75,7 @@ describe("helpers", () => {
   });
 
   it("splits a reason into its link part and its sound part", () => {
-    expect(splitReason("Because you play slayr · fits your side")).toEqual({ link: "Because you play slayr", sound: "fits your side" });
+    expect(splitReason("Because you play Artist A · fits your side")).toEqual({ link: "Because you play Artist A", sound: "fits your side" });
     expect(splitReason('Because you play A and B · fits your "dark/fast" side · 118 BPM, heavy bass'))
       .toEqual({ link: "Because you play A and B", sound: 'fits your "dark/fast" side · 118 BPM, heavy bass' });
     expect(splitReason("New to you from X · fits your side")).toEqual({ link: "New to you from X", sound: "fits your side" });
@@ -86,7 +86,7 @@ describe("helpers", () => {
     expect(splitReason("")).toEqual({ link: "", sound: "" });
     expect(splitReason(undefined)).toEqual({ link: "", sound: "" });
     expect(splitReason(null)).toEqual({ link: "", sound: "" });
-    expect(splitReason("Because you play slayr")).toEqual({ link: "Because you play slayr", sound: "" });
+    expect(splitReason("Because you play Artist A")).toEqual({ link: "Because you play Artist A", sound: "" });
     expect(splitReason("fits your side · 118 BPM")).toEqual({ link: "", sound: "fits your side · 118 BPM" });
     expect(splitReason(" · Because you play X ·  · fits it · ")).toEqual({ link: "Because you play X", sound: "fits it" });
     expect(splitReason("Because you play X·fits it")).toEqual({ link: "Because you play X", sound: "fits it" });

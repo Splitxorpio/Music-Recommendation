@@ -94,7 +94,7 @@ Method: three digs on copies of the real cache (Spotify token deleted from every
 
 `recommend.reason()` now adds one more " · " segment between the "fits your ... side" part and the "118 BPM, heavy bass" detail:
 
-    Because you play slayr · fits your "dark, produced, bass-heavy" side · like "On Your Own" by Lil Tecca - same bass, same danceability · 118 BPM, heavy bass
+    Because you play Artist A · fits your "dark, produced, bass-heavy" side · like "Song X" by Artist B - same bass, same danceability · 118 BPM, heavy bass
 
 - **Still one string**, " · " separated, link part first, then the sound parts; `parts`, `cluster` and `release` are unchanged. The new segment starts with `like "` so a consumer can find it.
 - **How:** `recommend.Library` puts the user's own songs (the ones in `profile.track_clusters`, estimates corrected the same way the sound score does) into the same standardised trait space the sound score uses. The nearest song is the one with the smallest root-mean-square gap over the traits both have (at least 6). The two traits are the two smallest gaps among tempo feel, energy, bass, mood, danceability, loudness and amount of rapping, counting a trait for more when it stands out for that library song (gap minus 0.6 times its distance from the user's average). "same" is a gap up to 0.3 library standard deviations, "similar" up to 0.75; beyond that the trait is not named. Acousticness is left out on purpose (clips read it too high; see CLAUDE.md calibration notes).
